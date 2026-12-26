@@ -1,0 +1,48 @@
+name: Bug
+description: Something crashes, or does not do what it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The shortest way to make it happen.
+      placeholder: "1. ..."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+      description: Paste log text here. No pictures of faces or eyes.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version, CPU and camera
+      placeholder: "Windows 11 23H2, Ryzen 5 5600X, Logitech C920"
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Check
+      options:
+        - label: I saw this happen myself, and nothing in this report is made up
+          required: true
+        - label: There is no picture of a face or an eye in this report
+          required: true
+  - type: input
+    id: ai
+    attributes:
+      label: AI help
+      description: '"None", or the tool and what it did.'
+    validations:
+      required: true

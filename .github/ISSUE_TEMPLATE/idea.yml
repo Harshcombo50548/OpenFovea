@@ -1,0 +1,37 @@
+name: Idea or bigger change
+description: Agree on it here before writing the code
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve, and for whom?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: Good and bad sides, both.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: A paper, a measurement, or another project that does it. Check docs/research first, it may already be listed as a dead end.
+    validations:
+      required: true
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Help
+      options:
+        - label: I would like to build this myself
+  - type: input
+    id: ai
+    attributes:
+      label: AI help
+      description: '"None", or the tool and what it did.'
+    validations:
+      required: true

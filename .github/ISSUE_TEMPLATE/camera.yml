@@ -1,0 +1,37 @@
+name: Camera support
+description: A webcam or phone does not work, or works badly
+labels: [camera]
+body:
+  - type: input
+    id: camera
+    attributes:
+      label: Camera or phone model
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: How it is connected
+      placeholder: "USB webcam, phone over USB, virtual camera"
+    validations:
+      required: true
+  - type: textarea
+    id: modes
+    attributes:
+      label: Resolutions and frame rates it offers
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened
+      description: Error text, version, and whether the camera works in other apps. No pictures of faces or eyes.
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: AI help
+      description: '"None", or the tool and what it did.'
+    validations:
+      required: true

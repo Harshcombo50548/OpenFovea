@@ -1,0 +1,75 @@
+name: Accuracy report
+description: Gaze is off, drifts, or gets worse in a certain situation
+labels: [accuracy]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: bench
+    attributes:
+      label: Benchmark output
+      description: The full text output. Without it there is nothing to compare against.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: camera
+    attributes:
+      label: Camera, resolution and frame rate
+      placeholder: "Logitech C920, 1080p at 30 fps"
+    validations:
+      required: true
+  - type: dropdown
+    id: position
+    attributes:
+      label: Camera position
+      options:
+        - Above the screen
+        - Below the screen
+        - To the side
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen size, resolution, and your distance from it
+      placeholder: "27 inch, 2560x1440, about 65 cm"
+    validations:
+      required: true
+  - type: dropdown
+    id: eyewear
+    attributes:
+      label: Eyewear
+      options:
+        - None
+        - Glasses
+        - Contacts
+    validations:
+      required: true
+  - type: textarea
+    id: when
+    attributes:
+      label: When does it go wrong?
+      description: Head turned, camera bumped, dim light, light from the side, bottom of the screen, after some minutes.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Check
+      options:
+        - label: These are real results from my own machine
+          required: true
+        - label: There is no picture of a face or an eye in this report
+          required: true
+  - type: input
+    id: ai
+    attributes:
+      label: AI help
+      description: '"None", or the tool and what it did.'
+    validations:
+      required: true
