@@ -1,0 +1,22 @@
+[package]
+name = "openfovea-app"
+description = "The OpenFovea program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+openfovea-capture.workspace = true
+openfovea-core.workspace = true
+openfovea-gaze.workspace = true
+openfovea-overlay.workspace = true
+openfovea-vision.workspace = true
+
+[[bin]]
+name = "openfovea"
+path = "src/main.rs"

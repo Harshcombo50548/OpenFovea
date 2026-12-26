@@ -3,10 +3,56 @@
 version = 4
 
 [[package]]
+name = "openfovea-app"
+version = "0.0.0"
+dependencies = [
+ "openfovea-capture",
+ "openfovea-core",
+ "openfovea-gaze",
+ "openfovea-overlay",
+ "openfovea-vision",
+]
+
+[[package]]
+name = "openfovea-bench"
+version = "0.0.0"
+dependencies = [
+ "openfovea-core",
+]
+
+[[package]]
+name = "openfovea-capture"
+version = "0.0.0"
+dependencies = [
+ "openfovea-core",
+]
+
+[[package]]
 name = "openfovea-core"
 version = "0.0.0"
 dependencies = [
  "zeroize",
+]
+
+[[package]]
+name = "openfovea-gaze"
+version = "0.0.0"
+dependencies = [
+ "openfovea-core",
+]
+
+[[package]]
+name = "openfovea-overlay"
+version = "0.0.0"
+dependencies = [
+ "openfovea-core",
+]
+
+[[package]]
+name = "openfovea-vision"
+version = "0.0.0"
+dependencies = [
+ "openfovea-core",
 ]
 
 [[package]]
