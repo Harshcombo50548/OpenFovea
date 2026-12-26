@@ -1,0 +1,42 @@
+# Decisions
+
+What is settled and why, and what still has to be proven. Reopening a settled decision takes new evidence, in an issue.
+
+## Settled
+
+| Topic | Decision | Why |
+|---|---|---|
+| Licence | MIT OR Apache-2.0 | The Rust standard and easy to adopt. The cost: a company can use it in a closed product |
+| Language | Rust for everything that runs live, Python only for training | Speed, one small program, no runtime to install |
+| Faces | No face is recorded in any form, by any part | The core promise of the project |
+| Recording | Off by default, on the local disk only, no upload feature | Eye pictures can identify a person, so they are personal data |
+| Network | No network code in the app. Every DLL that ships counts as part of it | A program can check it. Some builds of common libraries, ONNX Runtime included, [send telemetry by default](research/stack.md#2-inference) |
+| Overlay | A separate window. Never inject into, hook or open a game process | Anti-cheat safety |
+| Frames | 8-bit grey. A full frame is used up when the eyes are taken from it | Cameras deliver brightness on its own, and it is a third of the size of RGB. Using the frame up means a face cannot be pieced together from many crops |
+| Eye picture | One level strip across both eyes, with the limits [below](#limits-of-the-eye-strip) | One crop per eye [fails with a small head tilt](research/gaze-science.md#8-limits-of-the-eye-picture), and the best open models expect a strip |
+| Model weights | Only weights that allow commercial use. If the training data is non-commercial, its owner has to be the maker of the weights and confirm commercial use in writing | Anything else would undo the project's licence |
+| Commercial trackers | Not run, automated or copied where their licence bars use for a competing product. Beam Eye Tracker is one of them | Respect for their terms. Accuracy is compared with fixed targets and open trackers |
+| Accuracy claims | At least five alternating sessions per tracker, and a pass mark set before the run | One session [picks the worse tracker 16-29% of the time](BENCHMARK.md#comparing-two-trackers) |
+| Bigger changes | Need an issue with the `accepted` label first | A person has said yes before anyone spends time on it |
+
+## Still to be proven
+
+These guide the work until a measurement says otherwise.
+
+| Assumption | What would reverse it |
+|---|---|
+| A neural network plus 3D geometry beats either one alone | Plain regression on the same network is as good with head movement |
+| An existing open model is good enough to start from | None gets under 3 degrees with the head still |
+| The CPU is fast enough | Finding the eyes and the gaze takes over 5 ms a frame |
+| Grey pictures are enough | A colour model wins on the same recordings |
+| More pixels across the iris give more accuracy | A model trained on a larger strip gains nothing |
+
+## Limits of the eye strip
+
+All sizes are shares of the distance between the eyes in the picture.
+
+- At most 2.0 wide along the line between the eyes and 0.5 high across it.
+- Its centre lies within 0.15 sideways and 0.05 up or down of the midpoint between the eyes.
+- `crates/core` works out the angle from the eye positions. The caller cannot set it.
+
+This keeps the mouth and the forehead out. The tip of the nose can show when the camera looks up at the face at more than about 22 degrees. `crates/core` still allows only the smaller crop per eye until the strip is built.
