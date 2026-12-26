@@ -1,0 +1,33 @@
+/target
+# machine-local settings and notes, never committed
+/.local/
+/.cargo/config.toml
+# recordings and captures must never enter the repo
+*.ofrec
+/recordings/
+/captures/
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.webp
+*.mp4
+*.mkv
+*.y4m
+*.yuv
+# generated docs images are allowed only here
+!/docs/images/*.png
+# phone build output. The privacy scan skips the first two, so keep them here
+/phone/**/build/
+/phone/**/.gradle/
+/phone/**/local.properties
+*.apk
+*.aar
+*.jar
+*.dex
+*.class
+# training
+/training/.venv/
+/training/data/
+/training/runs/
+__pycache__/
