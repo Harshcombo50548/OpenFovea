@@ -1,7 +1,9 @@
 use std::fmt;
 use std::ops::RangeInclusive;
 
-use crate::accuracy::{Accuracy, EyePosition, Fixation, FromScreenCentre, Sample, ScreenSize};
+use openfovea_core::FromScreenCentre;
+
+use crate::accuracy::{Accuracy, EyePosition, Fixation, Sample, ScreenSize};
 use crate::samples::{GazeSample, PixelPosition};
 
 const COUNTED_MS_AFTER_TARGET: RangeInclusive<f64> = 800.0..=1800.0;

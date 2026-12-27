@@ -1,17 +1,13 @@
 use std::array;
 
+use openfovea_core::FromScreenCentre;
+
 const REGIONS_PER_SIDE: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScreenSize {
     pub width_cm: f64,
     pub height_cm: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FromScreenCentre {
-    pub right_cm: f64,
-    pub up_cm: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
