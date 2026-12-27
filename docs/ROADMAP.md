@@ -16,9 +16,9 @@ Each stage ends with a measured result, and the pass mark is written down before
 |---|---|---|
 | 0. Foundation | Privacy rules enforced by types and tests, project structure, research | Done |
 | 1. Benchmark | [Error measurement](BENCHMARK.md) and a comparison of existing gaze models on the same recordings | One model is picked, with a median error under 3 degrees and the head still |
-| 2. First preview | Camera capture, the picked model in Rust, one-minute calibration, gaze overlay | Someone else can run it, and its measured error is in the README |
+| 2. First preview | Camera capture from a phone over USB, the picked model in Rust, one-minute calibration, gaze overlay | Someone else can run it, and its measured error is in the README |
 | 3. Stays accurate | Calibration with head movement, recovery after a camera bump, small corrections while in use | It beats every tracker from stage 1 with free head movement, and recovers from a bump within 2 seconds |
-| 4. Better cameras | A phone as the camera, if tests show that image detail is what limits accuracy | The phone beats a webcam for the same person and screen |
+| 4. More cameras | Other places for the phone, such as on top of the screen, then 1080p webcams | The error is measured for each of them, with the same person and screen |
 | 5. Every setup | 720p webcams, difficult light, glasses, several monitors, slower PCs | Results from at least five people, then a stable release |
 
 ## Targets
