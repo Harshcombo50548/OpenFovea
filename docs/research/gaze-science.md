@@ -58,6 +58,7 @@ This is jitter only. Bias from head pose and calibration comes on top and usuall
 
 - **Pose variety beats more points:** moving during calibration cut error from [1.52 to 1.10 cm at 6 points](https://arxiv.org/html/2508.10268v1) (phones) [P].
 - **Too few points can hurt:** 13 points helped by up to 20%, while [4 points were worse than none](https://arxiv.org/pdf/1807.00664) (SVR overfitting) [P].
+- **More data from one person levels off early:** the same method on webcam pictures reached [4.12 deg with 1 sample, 2.94 with 9, 2.82 with 20 and 2.76 with 2,500](https://arxiv.org/pdf/1807.00664) (table 1). A network trained on 2,500 pictures of one person got 2.5. On high-resolution infrared the method reached 0.79, so on webcams the picture looks like the limit, not the amount of data [P].
 - **Keep corrections small:** little gain beyond [3 parameters per eye](https://ar5iv.arxiv.org/html/1807.00664) [P].
 - **Following a moving dot works:** on an infrared tracker, 2-4 s circles gave [0.38-0.96 deg with offset or linear fits, against 1.7-7.5 with homography](https://www.medien.ifi.lmu.de/pubdb/publications/pub/drewes2019etra/drewes2019etra.pdf) [P].
 - **Wide screens:** no dedicated study found. Predictions [shrink toward the centre](https://arxiv.org/html/2611.04946) at the edges [P], so calibrate edges and corners.
@@ -84,9 +85,14 @@ This is jitter only. Bias from head pose and calibration comes on top and usuall
 - [ETH-XGaze](https://ait.ethz.ch/xgaze), [EVE](https://ait.ethz.ch/eve), [MPIIFaceGaze](https://perceptualui.org/research/datasets/MPIIFaceGaze) and [GazeGene](https://phi-ai.buaa.edu.cn/project/GazeGene/index.htm) are CC BY-NC-SA.
 - [UnityEyes](https://www.cl.cam.ac.uk/research/rainbow/projects/unityeyes/) states no licence. NVGaze's could not be confirmed.
 
+- [WEyeDS](https://robbinslab.github.io/weyeds) (54 people, webcam) states no licence and is given out on request. The [WebGazer recordings](https://webgazer.cs.brown.edu/data) (51 people, webcam with an infrared tracker) sit on a page under GPLv3, which does not say whether that covers the recordings.
+
+No recordings of real eyes with a webcam and a clearly permissive licence were found. Last searched 26.12.27.
+
 **Clean options**
 
 - [Google GNM v4](https://huggingface.co/google/gnm-v4): Apache-2.0 head model with rotatable eyeballs, iris, pupil and cornea. No mention of bundled textures found.
+- [SyntheticEyes](https://github.com/aryankalra404/SyntheticEyes) (MIT) renders the GNM head in Blender with CC0 skins and shows how to set it up. All its skins also use pore detail from a CC BY 3.0 head scan, which needs a credit. Not run.
 - [Poly Haven](https://www.polyhaven.com/license) lighting (CC0) and [MakeHuman core assets](https://static.makehumancommunity.org/about/license.html) (CC0).
 
 ## 8. Limits of the eye picture
