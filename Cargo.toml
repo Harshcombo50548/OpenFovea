@@ -15,6 +15,7 @@ openfovea-capture = { path = "crates/capture" }
 openfovea-vision = { path = "crates/vision" }
 openfovea-gaze = { path = "crates/gaze" }
 openfovea-overlay = { path = "crates/overlay" }
+windows = "0.62.2"
 zeroize = "1.8"
 
 [workspace.lints.rust]
