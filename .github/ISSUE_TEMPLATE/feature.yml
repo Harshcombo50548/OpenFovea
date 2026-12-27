@@ -1,7 +1,7 @@
-name: Idea or bigger change
-description: Agree on it here before writing the code
+name: Feature request
+description: Something new, or a change to how it works. Agree on it here before writing the code
 type: Feature
-labels: [needs-triage]
+labels: [feature-request, needs-triage]
 body:
   - type: textarea
     id: problem
