@@ -11,15 +11,15 @@ For people and coding agents alike. People should also read [CONTRIBUTING.md](CO
 
 ## Hard rules
 
-| # | Rule | Checked by |
-|---|---|---|
-| 1 | **No face is ever recorded**, in any form, by any part, debug code included. Read [PRIVACY.md](PRIVACY.md) before touching camera code | Types in `crates/core`, `privacy-check`, review |
-| 2 | **No network code in the app.** No telemetry, no update check, no model download at run time. A DLL that ships counts as the app | `privacy-check`, `deny.toml`, review |
-| 3 | **Never commit pictures or recordings of a real person.** Tests use generated pictures | `.gitignore`, review |
-| 4 | **Never inject into, hook or open another program**, games above all | Review |
-| 5 | **No weights or data under a non-commercial or unclear licence.** Write the source and licence of every model file next to it | Review |
-| 6 | **No claim without a measurement**, with before and after. Otherwise call it a target or an estimate | Review |
-| 7 | **Do not weaken a check to make it pass.** Loosening `crates/privacy-check`, the bans in `deny.toml` or the limits in `crates/core/src/frame.rs` needs its own PR and a decision entry | Review |
+1. **No face is ever recorded**, in any form, by any part, debug code included. Read [PRIVACY.md](PRIVACY.md) before touching camera code.
+2. **No network code in the app.** No telemetry, no update check, no model download at run time. A DLL that ships counts as the app.
+3. **Never commit pictures or recordings of a real person.** Tests use generated pictures.
+4. **Never inject into, hook or open another program**, games above all.
+5. **No weights or data under a non-commercial or unclear licence.** Write the source and licence of every model file next to it.
+6. **No claim without a measurement**, with before and after. Otherwise call it a target or an estimate.
+7. **Do not weaken a check to make it pass.** Loosening `crates/privacy-check`, the lints in `Cargo.toml`, the bans in `deny.toml` or the limits in `crates/core/src/frame.rs` needs its own PR and a decision entry.
+
+Tools catch only part of rules 1, 2, 3 and 7. Everything else depends on review.
 
 ## Before writing code
 
@@ -40,12 +40,13 @@ Only two kinds pass, one line each:
 
 ## What gets a change sent back
 
-Read your own diff before anyone else does, and take out:
+Take these out of your own diff before anyone else reads it:
 
 - A wrapper, trait, setting, parameter or dependency with only one user, or none yet.
 - Code for a later feature, or an old path kept next to the new one.
-- Checks for states the types already rule out, swallowed errors, and fallbacks that hide a failure.
-- Tests that repeat the implementation, or still pass when the behaviour breaks.
+- Checks for states the types already rule out. Data is checked once, where it enters.
+- Swallowed errors, and fallbacks that hide a failure.
+- Tests that repeat the implementation, take the expected value from the code under test, widen a tolerance to pass, or still pass when the behaviour breaks.
 - Renames, reformatting and refactoring that the change does not need.
 - Numbers, sources or device behaviour that nobody checked. "Not tested" is a fine answer.
 
@@ -53,15 +54,13 @@ The same mistake twice means the repo has to stop it: a type first, then a lint 
 
 ## Code
 
-- No `unsafe` outside a small wrapper around a Windows call.
-- No `unwrap` or `expect` on anything that can fail while running. A lost camera or a missing eye is normal, not a crash.
-- Check data once, where it enters. Trust the types after that.
+- No `unsafe` outside a small wrapper around a Windows call, the only place that may allow that lint.
+- A lost camera or a missing eye is normal, not a crash. Return it to the caller, and watch for an index out of range, which no lint here catches.
 - No allocation, locking or logging per frame in the live path without a benchmark showing the cost.
 - Frames carry the camera's own timestamp. When the pipeline falls behind, drop old frames, never queue them.
 - Name units: `width_mm`, `gaze_deg`, `lag_ms`.
 - A new dependency needs a reason in the PR, and a look at whether it opens sockets, writes files or starts programs.
 - Code that receives a whole camera picture puts it straight into a `FullFrame`: no second buffer, no logging, no early return that skips the wipe.
-- `core` depends on nothing else here. `vision`, `capture`, `gaze` and `overlay` depend on `core` and not on each other.
 
 ## Accuracy and speed work
 
@@ -76,7 +75,7 @@ cargo test --workspace
 cargo deny check
 ```
 
-Green checks are not proof. Run the thing itself and look at the result.
+Then read the whole `git diff` against [What gets a change sent back](#what-gets-a-change-sent-back). Green checks are not proof, so run the thing itself and look at the result.
 
 ## Commits and PRs
 
