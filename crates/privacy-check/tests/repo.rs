@@ -52,3 +52,20 @@ fn looks_in_every_folder_except_phone_build_output() {
     );
     assert_eq!(checked, 3);
 }
+
+#[test]
+fn every_crate_uses_the_shared_lints() {
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for entry in fs::read_dir(crates).unwrap() {
+        let path = entry.unwrap().path().join("Cargo.toml");
+        let manifest = fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = manifest.lines().collect();
+        assert!(
+            lines
+                .windows(2)
+                .any(|pair| pair == ["[lints]", "workspace = true"]),
+            "{} needs `workspace = true` under `[lints]`",
+            path.display()
+        );
+    }
+}
