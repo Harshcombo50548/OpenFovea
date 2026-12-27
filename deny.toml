@@ -17,6 +17,10 @@ multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
 deny = [
+    { crate = "openfovea-capture", wrappers = ["openfovea-app"], reason = "only app and bench may use this crate, the parts share types through core" },
+    { crate = "openfovea-gaze", wrappers = ["openfovea-app"], reason = "only app and bench may use this crate, the parts share types through core" },
+    { crate = "openfovea-overlay", wrappers = ["openfovea-app"], reason = "only app and bench may use this crate, the parts share types through core" },
+    { crate = "openfovea-vision", wrappers = ["openfovea-app"], reason = "only app and bench may use this crate, the parts share types through core" },
     { crate = "actix-web" },
     { crate = "async-net" },
     { crate = "attohttpc" },
