@@ -29,7 +29,7 @@ These guide the work until a measurement says otherwise.
 |---|---|
 | A neural network plus 3D geometry beats either one alone | Plain regression on the same network is as good with head movement |
 | An existing open model is good enough to start from | None gets under 3 degrees with the head still |
-| The CPU is fast enough | Finding the eyes and the gaze takes over 5 ms a frame |
+| The CPU is fast enough | Finding the eyes and the gaze takes over 5 ms a frame. The existing models [do](research/stack.md#2-inference), so this now needs a smaller model |
 | Grey pictures are enough | A colour model wins on the same recordings |
 | More pixels across the iris give more accuracy | A model trained on a larger strip gains nothing |
 
