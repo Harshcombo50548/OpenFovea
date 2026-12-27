@@ -5,7 +5,7 @@
 **Open source eye tracking for the camera you already have.** OpenFovea works out where you look on your screen and shows it as an overlay on top of your games and apps.
 
 > [!NOTE]
-> **Early stage.** The project structure, the privacy checks and the benchmark are in place. Nothing tracks an eye yet. Comparing existing gaze models comes next, see the [roadmap](docs/ROADMAP.md).
+> **Early stage.** The privacy checks, the benchmark and the calibration that follows the head are in place. The app cannot track an eye yet. The first numbers from a test setup and what comes next are in the [roadmap](docs/ROADMAP.md).
 
 ## Goals
 

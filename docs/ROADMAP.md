@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** comparing gaze models on the same recordings. A test setup outside this repository follows the eyes with a borrowed model. The app itself does not track anything yet.
+**Now:** a faster way from the phone to the PC, and a gaze model small enough for the app. A test setup outside this repository follows the eyes with a borrowed model. The app itself does not track anything yet.
 
 ## Goal
 
@@ -33,7 +33,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [x] A session with 20 targets, run from start to result
 - [x] First gaze model measured
 - [ ] Head angle from a low camera: within 3 degrees
-- [ ] Second gaze model measured on the same recordings
+- [x] Second gaze model measured on the same recordings
 - [ ] Five sessions on different days, two of them kept aside for the final check
 - [ ] One model picked
 
@@ -63,14 +63,17 @@ All errors are medians, measured [this way](BENCHMARK.md).
 
 One person, one evening, a phone camera below the screen, a borrowed model taught with 13 dots and checked on 20 others. A first look, not a result about people in general.
 
-| | Median error | 95% within |
-|---|---|---|
-| Head still | 1.10 deg | 3.2 deg |
-| Head moving | 1.74 deg | 4.5 deg |
-| Sitting to the side | 2.87 deg | 6.3 deg |
-| Head still in the dark | 1.78 deg | 4.3 deg |
+The second column is the same model with its [direction followed in space](DECISIONS.md#settled) and steadied while the eyes rest. Both columns come from the same recordings, so they still have to be confirmed on new ones.
 
-From taking a picture to knowing the gaze: 131 ms on average.
+| | Model alone | Followed in space | 95% within |
+|---|---|---|---|
+| Head still | 1.10 deg | 1.03 deg | 3.4 deg |
+| Head moving | 1.74 deg | 1.25 deg | 4.6 deg |
+| Sitting to the side | 2.87 deg | 1.99 deg | 5.4 deg |
+| Head still in the dark | 1.78 deg | 1.36 deg | 3.4 deg |
+| New sitting, old calibration | 9.4 deg | 9.1 deg | 10.8 deg |
+
+From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one, not yet a measurement on real eyes.
 
 ## Targets
 
