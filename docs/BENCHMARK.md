@@ -1,6 +1,6 @@
 # Measuring accuracy
 
-How accuracy gets measured, so that two results can be compared. The calculation below and the reader for a tracker's output are in `crates/bench`. Showing the targets is not built yet, so there is no session to run.
+How accuracy gets measured, so that two results can be compared. The calculation below and the reader for a tracker's output are in `crates/bench`, the window with the targets is in `crates/overlay`. They are not connected yet, so there is no session to run.
 
 ## Error
 
@@ -38,6 +38,7 @@ The eye is assumed to stay straight in front of the screen centre at the given d
 ## Running a session
 
 - Show each target for 2 seconds and use the samples from 800 to 1800 ms.
+- The time a target appeared is the first refresh of its screen after Windows picked up the picture. It can be one refresh off, and the delay of the monitor itself is not included.
 - Validate on points that were not used for calibration, edges and corners included.
 - Cover a still head, head turns, 10 cm shifts, a camera bump, glasses, dim light and side light, and check again after 3, 10 and 30 minutes without recalibrating.
 
