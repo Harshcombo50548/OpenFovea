@@ -21,8 +21,10 @@ What the options for capture, inference and the overlay can and cannot do on Win
   - There are two tables, standard and delay-load. `mfplat.dll` from Windows names `ws2_32.dll` only in the second, so reading just the first has a gap.
   - Neither shows a DLL loaded by name while running.
   - Looking at a running program instead is less clear-cut, since Windows' own DLLs can bring network DLLs in. In a test with Media Foundation and a D3D11 device started, but no camera opened, none were loaded.
+- **MediaPipe's library has usage reporting too.** The Windows build of 1.5.0 contains Google's Clearcut uploader and names `WININET.dll` in its import table. Found by reading the file, not by watching it send. Its model files do not need the library: OpenCV 5.1 runs the face finder in 2.4 ms and the 478 face points in 7.3 ms, with 4 threads.
 - **Windows has its own `onnxruntime.dll`** in System32, version 1.10 on the Windows 11 PC checked. Load the shipped one by full path, or the old one may be picked up.
 - **tract, candle, burn** are active. tract is the pure-Rust fallback.
+- **SaccadeJS's model is far over the 5 ms target on a CPU.** Measured on a Ryzen 5 5600X with generated strips: 40 ms on 1 thread, 18 ms on 4, 15 ms on 6 with ONNX Runtime 1.32. OpenCV 5.1 gives the same output to within 1e-6 and takes about as long. BullsEye is heavier still. Its authors report [71 ms with 4 threads](https://github.com/bigspinai/bullseye/blob/main/docs/inference.md), in a browser on another machine.
 - No trustworthy latency figure found for 1-5 M parameter models. Nearest: OpenSeeFace at 44-68 fps on one CPU core.
 - ONNX Runtime 1.32 x64 zip is 92 MB, the CUDA zips 306-441 MB.
 
