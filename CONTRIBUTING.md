@@ -46,7 +46,7 @@ This holds for my own changes too.
 | Overlay or calibration screen | A screenshot with no face or eyes in it |
 | Bug fix | A test that fails without the fix, or the steps if a test is not possible |
 
-How accuracy is measured is in [docs/BENCHMARK.md](docs/BENCHMARK.md). The benchmark is not built yet. Until it is, accuracy PRs wait.
+How accuracy is measured is in [docs/BENCHMARK.md](docs/BENCHMARK.md). There is no tracker in this repository to improve yet. Until there is, accuracy PRs wait.
 
 ## Checks
 

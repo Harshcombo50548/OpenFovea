@@ -18,6 +18,7 @@ name = "openfovea-bench"
 version = "0.0.0"
 dependencies = [
  "openfovea-core",
+ "openfovea-overlay",
 ]
 
 [[package]]
