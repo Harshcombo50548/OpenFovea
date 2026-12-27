@@ -1,6 +1,6 @@
 # Measuring accuracy
 
-How accuracy gets measured, so that two results can be compared. The calculation below is in `crates/bench`. Showing the targets and reading a tracker's output are not built yet.
+How accuracy gets measured, so that two results can be compared. The calculation below and the reader for a tracker's output are in `crates/bench`. Showing the targets is not built yet, so there is no session to run.
 
 ## Error
 
@@ -17,6 +17,23 @@ How accuracy gets measured, so that two results can be compared. The calculation
 - Lost samples, filtering, viewing distance, screen size, camera, and whether the head was free.
 
 [Dunn 2023](https://par.nsf.gov/servlets/purl/10504457) lists what a gaze study should report.
+
+## What a tracker sends
+
+Any tracker can be measured if it writes one line of text per sample: `time_ms,x_px,y_px`.
+
+```
+81234.5,1280,720
+81251.2,,
+81267.9,1291.5,716
+```
+
+- `time_ms` is the Windows performance counter in milliseconds, in Python `time.perf_counter() * 1000`. It may repeat but never run backwards.
+- `x_px` and `y_px` are physical pixels from the top left corner of the screen. A point outside the screen is fine.
+- A lost sample keeps its time and leaves the other two empty, as in the second line. Leaving the whole line out hides the loss.
+- Anything else stops the run with the line number: a header, a space, an empty line, NaN, or only one coordinate.
+
+The eye is assumed to stay straight in front of the screen centre at the given distance. Samples outside the time that counts are ignored, lost ones included. A target without a single gaze point is counted and shown above the error, because the error cannot include it.
 
 ## Running a session
 
