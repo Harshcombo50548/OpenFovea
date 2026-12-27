@@ -29,13 +29,7 @@ pub struct Sample {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixation {
     pub target: FromScreenCentre,
-    pub samples: Vec<Sample>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Precision {
-    pub rms_s2s_deg: f64,
-    pub sd_deg: f64,
+    pub samples: Vec<Option<Sample>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,12 +37,16 @@ pub struct Accuracy {
     pub median_deg: f64,
     pub p95_deg: f64,
     pub median_deg_from_top_left: [[Option<f64>; REGIONS_PER_SIDE]; REGIONS_PER_SIDE],
-    pub precision: Option<Precision>,
+    pub rms_s2s_deg: Option<f64>,
+    pub sd_deg: Option<f64>,
 }
 
 impl Accuracy {
     pub fn measure(screen: ScreenSize, fixations: &[Fixation]) -> Option<Self> {
         let errors_deg: Vec<f64> = fixations.iter().flat_map(Fixation::errors_deg).collect();
+        let typical = |per_target: fn(&Fixation) -> Option<f64>| {
+            quantile(fixations.iter().filter_map(per_target).collect(), 0.5)
+        };
         Some(Self {
             median_deg: quantile(errors_deg.clone(), 0.5)?,
             p95_deg: quantile(errors_deg, 0.95)?,
@@ -60,7 +58,8 @@ impl Accuracy {
                     quantile(in_region.flat_map(Fixation::errors_deg).collect(), 0.5)
                 })
             }),
-            precision: typical_precision(fixations),
+            rms_s2s_deg: typical(Fixation::rms_s2s_deg),
+            sd_deg: typical(Fixation::sd_deg),
         })
     }
 }
@@ -101,54 +100,43 @@ impl Fixation {
     fn errors_deg(&self) -> impl Iterator<Item = f64> {
         self.samples
             .iter()
+            .flatten()
             .map(|sample| sample.eye.angle_between_deg(self.target, sample.gaze))
     }
 
-    fn precision(&self) -> Option<Precision> {
-        if self.samples.len() < 2 {
+    fn rms_s2s_deg(&self) -> Option<f64> {
+        let steps_deg = self.samples.windows(2).filter_map(|pair| match pair {
+            [Some(from), Some(to)] => Some(to.eye.angle_between_deg(from.gaze, to.gaze)),
+            _ => None,
+        });
+        root_mean_square(steps_deg.collect())
+    }
+
+    fn sd_deg(&self) -> Option<f64> {
+        let samples: Vec<Sample> = self.samples.iter().copied().flatten().collect();
+        if samples.len() < 2 {
             return None;
         }
-        let steps_deg = self
-            .samples
-            .windows(2)
-            .map(|pair| pair[1].eye.angle_between_deg(pair[0].gaze, pair[1].gaze));
-        let centre = self.mean_gaze();
-        let spread_deg = self
-            .samples
+        let centre = mean_gaze(&samples);
+        let spread_deg = samples
             .iter()
             .map(|sample| sample.eye.angle_between_deg(centre, sample.gaze));
-        Some(Precision {
-            rms_s2s_deg: root_mean_square(steps_deg),
-            sd_deg: root_mean_square(spread_deg),
-        })
-    }
-
-    fn mean_gaze(&self) -> FromScreenCentre {
-        let mean = |part: fn(&Sample) -> f64| {
-            self.samples.iter().map(part).sum::<f64>() / self.samples.len() as f64
-        };
-        FromScreenCentre {
-            right_cm: mean(|sample| sample.gaze.right_cm),
-            up_cm: mean(|sample| sample.gaze.up_cm),
-        }
+        root_mean_square(spread_deg.collect())
     }
 }
 
-fn typical_precision(fixations: &[Fixation]) -> Option<Precision> {
-    let (rms_s2s_deg, sd_deg) = fixations
-        .iter()
-        .filter_map(Fixation::precision)
-        .map(|precision| (precision.rms_s2s_deg, precision.sd_deg))
-        .unzip();
-    Some(Precision {
-        rms_s2s_deg: quantile(rms_s2s_deg, 0.5)?,
-        sd_deg: quantile(sd_deg, 0.5)?,
-    })
+fn mean_gaze(samples: &[Sample]) -> FromScreenCentre {
+    let mean =
+        |part: fn(&Sample) -> f64| samples.iter().map(part).sum::<f64>() / samples.len() as f64;
+    FromScreenCentre {
+        right_cm: mean(|sample| sample.gaze.right_cm),
+        up_cm: mean(|sample| sample.gaze.up_cm),
+    }
 }
 
-fn root_mean_square(values: impl ExactSizeIterator<Item = f64>) -> f64 {
-    let count = values.len() as f64;
-    (values.map(|value| value * value).sum::<f64>() / count).sqrt()
+fn root_mean_square(values: Vec<f64>) -> Option<f64> {
+    let squares: f64 = values.iter().map(|value| value * value).sum();
+    (!values.is_empty()).then(|| (squares / values.len() as f64).sqrt())
 }
 
 fn quantile(mut values: Vec<f64>, share: f64) -> Option<f64> {
@@ -177,15 +165,17 @@ mod tests {
     fn fixation(target: FromScreenCentre, degrees_right_of_target: &[f64]) -> Fixation {
         let samples = degrees_right_of_target
             .iter()
-            .map(|degrees| Sample {
-                gaze: at(
-                    target.right_cm + DISTANCE_CM * degrees.to_radians().tan(),
-                    target.up_cm,
-                ),
-                eye: EyePosition {
-                    in_front_of: target,
-                    distance_cm: DISTANCE_CM,
-                },
+            .map(|degrees| {
+                Some(Sample {
+                    gaze: at(
+                        target.right_cm + DISTANCE_CM * degrees.to_radians().tan(),
+                        target.up_cm,
+                    ),
+                    eye: EyePosition {
+                        in_front_of: target,
+                        distance_cm: DISTANCE_CM,
+                    },
+                })
             })
             .collect();
         Fixation { target, samples }
@@ -274,50 +264,66 @@ mod tests {
     fn a_steady_miss_is_inaccurate_but_precise() {
         let accuracy = measure(&[fixation(CENTRE, &[3.0; 10])]);
         assert_close(accuracy.median_deg, 3.0);
-        let precision = accuracy.precision.unwrap();
-        assert_close(precision.rms_s2s_deg, 0.0);
-        assert_close(precision.sd_deg, 0.0);
+        assert_close(accuracy.rms_s2s_deg.unwrap(), 0.0);
+        assert_close(accuracy.sd_deg.unwrap(), 0.0);
     }
 
     #[test]
     fn flicker_shows_most_in_rms_s2s() {
         let flicker = [1.0, -1.0].repeat(10);
-        let precision = measure(&[fixation(CENTRE, &flicker)]).precision.unwrap();
-        assert_close(precision.rms_s2s_deg, 2.0);
-        assert_close(precision.sd_deg, 1.0);
+        let accuracy = measure(&[fixation(CENTRE, &flicker)]);
+        assert_close(accuracy.rms_s2s_deg.unwrap(), 2.0);
+        assert_close(accuracy.sd_deg.unwrap(), 1.0);
     }
 
     #[test]
     fn slow_drift_hides_in_rms_s2s_and_shows_in_sd() {
         let drift: Vec<f64> = (-10..=10).map(|step| f64::from(step) / 10.0).collect();
-        let precision = measure(&[fixation(CENTRE, &drift)]).precision.unwrap();
-        assert_close(precision.rms_s2s_deg, 0.1);
-        assert_close(precision.sd_deg, (7.7_f64 / 21.0).sqrt());
+        let accuracy = measure(&[fixation(CENTRE, &drift)]);
+        assert_close(accuracy.rms_s2s_deg.unwrap(), 0.1);
+        assert_close(accuracy.sd_deg.unwrap(), (7.7_f64 / 21.0).sqrt());
     }
 
     #[test]
     fn the_jump_to_the_next_target_is_not_jitter() {
-        let precision = measure(&[
+        let accuracy = measure(&[
             fixation(at(-25.0, 0.0), &[0.0; 5]),
             fixation(at(25.0, 0.0), &[0.0; 5]),
-        ])
-        .precision
-        .unwrap();
-        assert_close(precision.rms_s2s_deg, 0.0);
-        assert_close(precision.sd_deg, 0.0);
+        ]);
+        assert_close(accuracy.rms_s2s_deg.unwrap(), 0.0);
+        assert_close(accuracy.sd_deg.unwrap(), 0.0);
     }
 
     #[test]
     fn one_shaky_target_does_not_decide_the_precision() {
         let fixations = [1.0, 2.0, 9.0].map(|size| fixation(CENTRE, &[size, -size]));
-        let precision = measure(&fixations).precision.unwrap();
-        assert_close(precision.rms_s2s_deg, 4.0);
-        assert_close(precision.sd_deg, 2.0);
+        let accuracy = measure(&fixations);
+        assert_close(accuracy.rms_s2s_deg.unwrap(), 4.0);
+        assert_close(accuracy.sd_deg.unwrap(), 2.0);
     }
 
     #[test]
     fn too_few_samples_give_no_result_instead_of_a_perfect_one() {
         assert_eq!(Accuracy::measure(SCREEN, &[fixation(CENTRE, &[])]), None);
-        assert_eq!(measure(&[fixation(CENTRE, &[1.0])]).precision, None);
+        let accuracy = measure(&[fixation(CENTRE, &[1.0])]);
+        assert_eq!((accuracy.rms_s2s_deg, accuracy.sd_deg), (None, None));
+    }
+
+    #[test]
+    fn samples_with_a_lost_one_between_them_are_not_neighbours() {
+        let mut with_gap = fixation(CENTRE, &[0.0, 1.0, 5.0, 6.0]);
+        with_gap.samples.insert(2, None);
+        let accuracy = measure(&[with_gap]);
+        assert_close(accuracy.rms_s2s_deg.unwrap(), 1.0);
+        assert_close(accuracy.median_deg, 3.0);
+    }
+
+    #[test]
+    fn losing_every_second_sample_leaves_the_sd_but_no_rms_s2s() {
+        let mut with_gap = fixation(CENTRE, &[-2.0, 2.0]);
+        with_gap.samples.insert(1, None);
+        let accuracy = measure(&[with_gap]);
+        assert_eq!(accuracy.rms_s2s_deg, None);
+        assert_close(accuracy.sd_deg.unwrap(), 2.0);
     }
 }

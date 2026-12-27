@@ -1,6 +1,6 @@
 # Measuring accuracy
 
-How accuracy gets measured, so that two results can be compared. The calculation below is in `crates/bench`. Showing the targets and reading a tracker's output are not built yet.
+How accuracy gets measured, so that two results can be compared. The calculation below and the reader for a tracker's output are in `crates/bench`, the window with the targets is in `crates/overlay`. They are not connected yet, so there is no session to run.
 
 ## Error
 
@@ -12,15 +12,33 @@ How accuracy gets measured, so that two results can be compared. The calculation
 
 - The median and the 95th percentile of the error, over all samples that count.
 - The median error per screen region. The screen is split into 3 by 3 regions, and the position of the target decides which one a sample belongs to.
-- Precision as both RMS-S2S and SD, [as defined by Niehorster 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7725698/): the root mean square of the angle from one sample to the next, and of the angle to the mean gaze point. Both are worked out per target, and the median over the targets is reported.
+- Precision as both RMS-S2S and SD, [as defined by Niehorster 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7725698/): the root mean square of the angle from one sample to the next, and of the angle to the mean gaze point. Both are worked out per target, and the median over the targets is reported. Two samples with a lost one between them are not neighbours, so that jump is left out of RMS-S2S.
 - The two can rank trackers differently, and heavy smoothing makes RMS-S2S look good. RMS-S2S also depends on the frame rate, so it only compares trackers that run at the same one.
 - Lost samples, filtering, viewing distance, screen size, camera, and whether the head was free.
 
 [Dunn 2023](https://par.nsf.gov/servlets/purl/10504457) lists what a gaze study should report.
 
+## What a tracker sends
+
+Any tracker can be measured if it writes one line of text per sample: `time_ms,x_px,y_px`.
+
+```
+81234.5,1280,720
+81251.2,,
+81267.9,1291.5,716
+```
+
+- `time_ms` is the Windows performance counter in milliseconds, in Python `time.perf_counter() * 1000`. It may repeat but never run backwards.
+- `x_px` and `y_px` are physical pixels from the top left corner of the screen. A point outside the screen is fine.
+- A lost sample keeps its time and leaves the other two empty, as in the second line. Leaving the whole line out hides the loss.
+- Anything else stops the run with the line number: a header, a space, an empty line, NaN, or only one coordinate.
+
+The eye is assumed to stay straight in front of the screen centre at the given distance. Samples outside the time that counts are ignored, lost ones included. A target without a single gaze point is counted and shown above the error, because the error cannot include it.
+
 ## Running a session
 
 - Show each target for 2 seconds and use the samples from 800 to 1800 ms.
+- The time a target appeared is the first refresh of its screen after Windows picked up the picture. It can be one refresh off, and the delay of the monitor itself is not included.
 - Validate on points that were not used for calibration, edges and corners included.
 - Cover a still head, head turns, 10 cm shifts, a camera bump, glasses, dim light and side light, and check again after 3, 10 and 30 minutes without recalibrating.
 
