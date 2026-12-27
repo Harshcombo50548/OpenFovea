@@ -1,6 +1,7 @@
 name: Idea or bigger change
 description: Agree on it here before writing the code
-labels: [idea]
+type: Feature
+labels: [needs-triage]
 body:
   - type: textarea
     id: problem

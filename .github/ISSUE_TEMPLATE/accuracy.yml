@@ -1,6 +1,7 @@
 name: Accuracy report
 description: Gaze is off, drifts, or gets worse in a certain situation
-labels: [accuracy]
+type: Bug
+labels: [accuracy, needs-triage]
 body:
   - type: input
     id: version

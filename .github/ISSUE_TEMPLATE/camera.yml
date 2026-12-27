@@ -1,6 +1,7 @@
 name: Camera support
 description: A webcam or phone does not work, or works badly
-labels: [camera]
+type: Bug
+labels: [camera, needs-triage]
 body:
   - type: input
     id: camera
