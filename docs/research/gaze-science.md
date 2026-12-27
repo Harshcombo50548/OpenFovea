@@ -115,7 +115,19 @@ Where today's limits come from, as shares of the distance between the eyes (abou
 - Its lowest edge can be 0.30 of the eye distance below the eyes. The tip of the nose is 0.63 below them facing the camera, but comes up as the camera looks up at the face: it enters past about 24 degrees, or 22 with the head turned as well. The upper lip stays at 0.59 or lower up to 35 degrees. Real faces differ from the standard one.
 - A camera 20 cm below eye level already looks up at 17 degrees from 65 cm and 22 from 50 cm, so a camera under the screen gets there in normal use. One above the screen does not.
 - That is the limit, not the usual cut. SaccadeJS's own cut ends about 0.18 below the eyes or higher, so the tip of the nose stays out until about 35 degrees.
+- Its highest edge can be 0.30 above the eyes. The lowest points of the forehead are 0.48 above them facing the camera, and stay out up to 35 degrees of looking up or down at the face. The eyebrows and the skin between them can be in it.
 - A strip of this size turned upright would reach 1.05 below the eyes, past the upper lip at 1.00. So its angle must come from the line between the eyes.
+
+**Turning the strip level** means working out new pixels between the camera's own. Tried on a generated picture of two eyes 130 px apart, against the same scene drawn level. The error is RMS in grey levels out of 255. "Sharp" is the mean of seven angles from 2 to 45 degrees, "softer" adds blur and camera noise and is the mean of 5, 12 and 30 degrees.
+
+| Method | Error, sharp | Fine detail kept, sharp | Error, softer |
+|---|---|---|---|
+| Nearest pixel | 5.47 | 117%, jagged edges | 3.95 |
+| Bilinear | 3.12 | 50% | 1.96 |
+| Catmull-Rom | 2.40 | 75% | 1.85 |
+| Lanczos, 3 px | 2.19 | 90% | 1.96 |
+
+Catmull-Rom it is: it loses half as much detail as bilinear, and on the softer picture it is no worse than Lanczos, which took about 8 times as long in a plain version of both.
 
 ## Accuracy targets
 
