@@ -52,7 +52,7 @@ What the options for capture, inference and the overlay can and cannot do on Win
 | 1080p luma, 30 fps | 62 (too much) |
 | 12 MP luma, 30 fps | 360 (impossible) |
 
-Raw eye crops fit, so no video encoder is needed. The crops in this table are larger than what is allowed: `crates/core` caps a crop at 0.6 x 0.4 of the distance between the eyes. On a 12 MP phone camera that is about 176x118 px at 65 cm and 230x153 at 50 cm, so two crops at 30 fps come to about 1.2 and 2.1 MB/s.
+A raw eye strip fits, so no video encoder is needed. The crops in this table are larger than what is allowed: `crates/core` caps the strip at 2.0 x 0.5 of the distance between the eyes. On a 12 MP phone camera that is about 587x147 px at 65 cm and 765x191 at 50 cm, so at 30 fps it comes to about 2.6 and 4.4 MB/s.
 
 ## 5. Phone heat
 

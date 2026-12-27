@@ -1,0 +1,11 @@
+name: Question or something else
+description: Anything that fits none of the other forms
+labels: [question, needs-triage]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What is it about?
+      description: Check the README and the roadmap first. No pictures of faces or eyes.
+    validations:
+      required: true

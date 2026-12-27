@@ -91,7 +91,7 @@ This is jitter only. Bias from head pose and calibration comes on top and usuall
 
 ## 8. Limits of the eye picture
 
-**One crop per eye**, the limit in `crates/core` today, tried with a 30x20 mm box around the eye that shrinks sideways as the head turns. The limits follow the distance between the eyes in the picture, and that shrinks too, while the height of the eye does not.
+**One crop per eye**, the first limit in `crates/core` and since replaced by the strip, tried with a 30x20 mm box around the eye that shrinks sideways as the head turns. The limits follow the distance between the eyes in the picture, and that shrinks too, while the height of the eye does not.
 
 | Head tilt | Box refused past a turn of |
 |---|---|
@@ -101,12 +101,12 @@ This is jitter only. Bias from head pose and calibration comes on top and usuall
 | 10 deg | 11 deg |
 | 12 deg | never fits |
 
-Where today's limits come from, as shares of the distance between the eyes (about 63 mm):
+Where those limits came from, as shares of the distance between the eyes (about 63 mm):
 
 - 0.6 wide is about 38 mm. An eye opening is about 30 mm wide, so this shows one eye with room to move, never two.
 - 0.4 high is about 25 mm: the eye and its lids, not the nose or the mouth.
 - The centre lies within 0.15 of its eye, so a crop cannot be pointed elsewhere.
-- The eyes may be at most half the picture's shorter side apart. A face that fills the picture reaches about 0.45. Anything wider is a wrong detection, such as the eyes of two people.
+- The eyes may be at most half the picture's shorter side apart. This one still holds for the strip. A face that fills the picture reaches about 0.45. Anything wider is a wrong detection, such as the eyes of two people.
 
 **One strip across both eyes**, with the [limits in the decisions](../DECISIONS.md#limits-of-the-eye-strip), tried on MediaPipe's [standard 3D face](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) scaled to 63 mm between the eyes, with a level strip cut the way SaccadeJS does it from a 1080p picture:
 
@@ -115,7 +115,19 @@ Where today's limits come from, as shares of the distance between the eyes (abou
 - Its lowest edge can be 0.30 of the eye distance below the eyes. The tip of the nose is 0.63 below them facing the camera, but comes up as the camera looks up at the face: it enters past about 24 degrees, or 22 with the head turned as well. The upper lip stays at 0.59 or lower up to 35 degrees. Real faces differ from the standard one.
 - A camera 20 cm below eye level already looks up at 17 degrees from 65 cm and 22 from 50 cm, so a camera under the screen gets there in normal use. One above the screen does not.
 - That is the limit, not the usual cut. SaccadeJS's own cut ends about 0.18 below the eyes or higher, so the tip of the nose stays out until about 35 degrees.
+- Its highest edge can be 0.30 above the eyes. The lowest points of the forehead are 0.48 above them facing the camera, and stay out up to 35 degrees of looking up or down at the face. The eyebrows and the skin between them can be in it.
 - A strip of this size turned upright would reach 1.05 below the eyes, past the upper lip at 1.00. So its angle must come from the line between the eyes.
+
+**Turning the strip level** means working out new pixels between the camera's own. Tried on a generated picture of two eyes 130 px apart, against the same scene drawn level. The error is RMS in grey levels out of 255. "Sharp" is the mean of seven angles from 2 to 45 degrees, "softer" adds blur and camera noise and is the mean of 5, 12 and 30 degrees.
+
+| Method | Error, sharp | Fine detail kept, sharp | Error, softer |
+|---|---|---|---|
+| Nearest pixel | 5.47 | 117%, jagged edges | 3.95 |
+| Bilinear | 3.12 | 50% | 1.96 |
+| Catmull-Rom | 2.40 | 75% | 1.85 |
+| Lanczos, 3 px | 2.19 | 90% | 1.96 |
+
+Catmull-Rom it is: it loses half as much detail as bilinear, and on the softer picture it is no worse than Lanczos, which took about 8 times as long in a plain version of both. One strip of the full size from a 1920x1080 picture takes about 0.6 ms with the eyes 126 px apart (65 cm) and 0.95 ms at 182 px (45 cm), on a Ryzen 5 5600X. About 0.3 ms of that is wiping the picture. The largest strip the limits allow, with the eyes 540 px apart, takes about 6.4 ms, but a face that size fills the picture.
 
 ## Accuracy targets
 

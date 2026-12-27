@@ -1,11 +1,13 @@
+use std::array;
 use std::fmt;
 use std::time::Duration;
 
 use zeroize::Zeroizing;
 
-const MAX_CROP_WIDTH_PER_EYE_DISTANCE: f32 = 0.6;
-const MAX_CROP_HEIGHT_PER_EYE_DISTANCE: f32 = 0.4;
-const MAX_CENTRE_OFFSET_PER_EYE_DISTANCE: f32 = 0.15;
+const MAX_STRIP_WIDTH_PER_EYE_DISTANCE: f32 = 2.0;
+const MAX_STRIP_HEIGHT_PER_EYE_DISTANCE: f32 = 0.5;
+const MAX_SIDEWAYS_OFFSET_PER_EYE_DISTANCE: f32 = 0.15;
+const MAX_UP_OR_DOWN_OFFSET_PER_EYE_DISTANCE: f32 = 0.05;
 const MAX_EYE_DISTANCE_PER_SHORTER_SIDE: f32 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,33 +16,17 @@ pub struct Point {
     pub y: f32,
 }
 
-impl Point {
-    fn distance(self, other: Self) -> f32 {
-        (self.x - other.x).hypot(self.y - other.y)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EyePair {
     pub left: Point,
     pub right: Point,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rect {
-    pub x: u32,
-    pub y: u32,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StripArea {
+    pub centre: Point,
     pub width: u32,
     pub height: u32,
-}
-
-impl Rect {
-    fn centre(self) -> Point {
-        Point {
-            x: self.x as f32 + self.width as f32 / 2.0,
-            y: self.y as f32 + self.height as f32 / 2.0,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,27 +50,76 @@ impl fmt::Display for FrameError {
 impl std::error::Error for FrameError {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CropError {
+pub enum StripError {
     BadEyes,
     Empty,
-    OutsideFrame,
     TooLarge,
-    NotOnItsEye,
+    OffCentre,
+    OutsideFrame,
 }
 
-impl fmt::Display for CropError {
+impl fmt::Display for StripError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::BadEyes => "eye positions cannot belong to one face in the frame",
-            Self::Empty => "crop is empty",
-            Self::OutsideFrame => "crop reaches outside the frame",
-            Self::TooLarge => "crop is larger than one eye",
-            Self::NotOnItsEye => "crop is not centred on its eye",
+            Self::Empty => "strip is empty",
+            Self::TooLarge => "strip is larger than two eyes",
+            Self::OffCentre => "strip is not centred between the eyes",
+            Self::OutsideFrame => "strip needs pixels from outside the frame",
         })
     }
 }
 
-impl std::error::Error for CropError {}
+impl std::error::Error for StripError {}
+
+struct EyeLine {
+    middle: Point,
+    distance: f32,
+    along: Point,
+}
+
+impl EyeLine {
+    fn check_limits(&self, area: StripArea) -> Result<(), StripError> {
+        if area.width == 0 || area.height == 0 {
+            return Err(StripError::Empty);
+        }
+        if area.width as f32 > self.distance * MAX_STRIP_WIDTH_PER_EYE_DISTANCE
+            || area.height as f32 > self.distance * MAX_STRIP_HEIGHT_PER_EYE_DISTANCE
+        {
+            return Err(StripError::TooLarge);
+        }
+        let x = area.centre.x - self.middle.x;
+        let y = area.centre.y - self.middle.y;
+        let sideways = x * self.along.x + y * self.along.y;
+        let down = y * self.along.x - x * self.along.y;
+        if sideways.abs() <= self.distance * MAX_SIDEWAYS_OFFSET_PER_EYE_DISTANCE
+            && down.abs() <= self.distance * MAX_UP_OR_DOWN_OFFSET_PER_EYE_DISTANCE
+        {
+            Ok(())
+        } else {
+            Err(StripError::OffCentre)
+        }
+    }
+
+    fn pixel_centre(&self, area: StripArea, column: u32, row: u32) -> Point {
+        let sideways = column as f32 + 0.5 - area.width as f32 / 2.0;
+        let down = row as f32 + 0.5 - area.height as f32 / 2.0;
+        Point {
+            x: area.centre.x + sideways * self.along.x - down * self.along.y,
+            y: area.centre.y + sideways * self.along.y + down * self.along.x,
+        }
+    }
+}
+
+fn catmull_rom_weights(t: f32) -> [f32; 4] {
+    let (t2, t3) = (t * t, t * t * t);
+    [
+        (-t3 + 2.0 * t2 - t) / 2.0,
+        (3.0 * t3 - 5.0 * t2 + 2.0) / 2.0,
+        (-3.0 * t3 + 4.0 * t2 + t) / 2.0,
+        (t3 - t2) / 2.0,
+    ]
+}
 
 pub struct FullFrame {
     pixels: Zeroizing<Vec<u8>>,
@@ -108,7 +143,7 @@ macro_rules! must_not_implement {
 }
 
 must_not_implement!(FullFrame: Clone, fmt::Debug, fmt::Display, AsRef<[u8]>);
-must_not_implement!(EyeCrop: Clone, fmt::Debug, fmt::Display);
+must_not_implement!(EyeStrip: Clone, fmt::Debug, fmt::Display);
 
 impl FullFrame {
     pub fn new(
@@ -150,89 +185,99 @@ impl FullFrame {
         self.captured_at
     }
 
-    pub fn into_eyes(
-        self,
-        eyes: EyePair,
-        left: Option<Rect>,
-        right: Option<Rect>,
-    ) -> Result<EyeCrops, CropError> {
-        let eye_distance = self.distance_if_one_face(eyes)?;
-        let crop = |rect: Option<Rect>, eye| {
-            rect.map(|rect| self.crop(rect, eye, eye_distance))
-                .transpose()
-        };
-        Ok(EyeCrops {
-            left: crop(left, eyes.left)?,
-            right: crop(right, eyes.right)?,
+    pub fn into_eye_strip(self, eyes: EyePair, area: StripArea) -> Result<EyeStrip, StripError> {
+        let line = self.eye_line_if_one_face(eyes)?;
+        line.check_limits(area)?;
+        let (last_column, last_row) = (area.width - 1, area.height - 1);
+        let corners = [
+            (0, 0),
+            (last_column, 0),
+            (0, last_row),
+            (last_column, last_row),
+        ];
+        if !corners
+            .iter()
+            .all(|&(column, row)| self.can_sample(line.pixel_centre(area, column, row)))
+        {
+            return Err(StripError::OutsideFrame);
+        }
+
+        let mut pixels = Zeroizing::new(Vec::with_capacity(
+            area.width as usize * area.height as usize,
+        ));
+        for row in 0..area.height {
+            pixels.extend(
+                (0..area.width).map(|column| self.sample(line.pixel_centre(area, column, row))),
+            );
+        }
+        Ok(EyeStrip {
+            pixels,
+            area,
+            captured_at: self.captured_at,
         })
     }
 
-    fn distance_if_one_face(&self, eyes: EyePair) -> Result<f32, CropError> {
+    fn eye_line_if_one_face(&self, eyes: EyePair) -> Result<EyeLine, StripError> {
         let (width, height) = (self.width as f32, self.height as f32);
         let inside = |p: Point| (0.0..width).contains(&p.x) && (0.0..height).contains(&p.y);
-        let distance = eyes.left.distance(eyes.right);
+        let (x, y) = (eyes.right.x - eyes.left.x, eyes.right.y - eyes.left.y);
+        let distance = x.hypot(y);
         if inside(eyes.left)
             && inside(eyes.right)
             && distance > 0.0
             && distance <= width.min(height) * MAX_EYE_DISTANCE_PER_SHORTER_SIDE
         {
-            Ok(distance)
+            Ok(EyeLine {
+                middle: Point {
+                    x: (eyes.left.x + eyes.right.x) / 2.0,
+                    y: (eyes.left.y + eyes.right.y) / 2.0,
+                },
+                distance,
+                along: Point {
+                    x: x / distance,
+                    y: y / distance,
+                },
+            })
         } else {
-            Err(CropError::BadEyes)
+            Err(StripError::BadEyes)
         }
     }
 
-    fn crop(&self, rect: Rect, eye: Point, eye_distance: f32) -> Result<EyeCrop, CropError> {
-        if rect.width == 0 || rect.height == 0 {
-            return Err(CropError::Empty);
-        }
-        let fits = |start: u32, size: u32, limit: u32| {
-            start.checked_add(size).is_some_and(|end| end <= limit)
-        };
-        if !fits(rect.x, rect.width, self.width) || !fits(rect.y, rect.height, self.height) {
-            return Err(CropError::OutsideFrame);
-        }
-        if rect.width as f32 > eye_distance * MAX_CROP_WIDTH_PER_EYE_DISTANCE
-            || rect.height as f32 > eye_distance * MAX_CROP_HEIGHT_PER_EYE_DISTANCE
-        {
-            return Err(CropError::TooLarge);
-        }
-        if rect.centre().distance(eye) > eye_distance * MAX_CENTRE_OFFSET_PER_EYE_DISTANCE {
-            return Err(CropError::NotOnItsEye);
-        }
+    fn can_sample(&self, point: Point) -> bool {
+        (1.5..self.width as f32 - 1.5).contains(&point.x)
+            && (1.5..self.height as f32 - 1.5).contains(&point.y)
+    }
 
-        let (x, width) = (rect.x as usize, rect.width as usize);
-        let mut pixels = Zeroizing::new(Vec::with_capacity(width * rect.height as usize));
-        let rows = self.pixels.chunks_exact(self.width as usize);
-        for row in rows.skip(rect.y as usize).take(rect.height as usize) {
-            pixels.extend_from_slice(&row[x..x + width]);
+    fn sample(&self, point: Point) -> u8 {
+        let (x, y) = (point.x - 0.5, point.y - 0.5);
+        let (column, row) = (x as usize, y as usize);
+        let column_weights = catmull_rom_weights(x - column as f32);
+        let row_weights = catmull_rom_weights(y - row as f32);
+        let width = self.width as usize;
+        let first = (row - 1) * width + column - 1;
+        let mut columns = [0.0; 4];
+        for (line, weight) in self.pixels[first..].chunks(width).zip(row_weights) {
+            let line = [line[0], line[1], line[2], line[3]].map(f32::from);
+            columns = array::from_fn(|i| columns[i] + weight * line[i]);
         }
-        Ok(EyeCrop {
-            pixels,
-            rect,
-            captured_at: self.captured_at,
-        })
+        let sum: f32 = columns.iter().zip(column_weights).map(|(c, w)| c * w).sum();
+        (sum + 0.5) as u8
     }
 }
 
-pub struct EyeCrops {
-    pub left: Option<EyeCrop>,
-    pub right: Option<EyeCrop>,
-}
-
-pub struct EyeCrop {
+pub struct EyeStrip {
     pixels: Zeroizing<Vec<u8>>,
-    rect: Rect,
+    area: StripArea,
     captured_at: Duration,
 }
 
-impl EyeCrop {
+impl EyeStrip {
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
 
-    pub fn rect(&self) -> Rect {
-        self.rect
+    pub fn area(&self) -> StripArea {
+        self.area
     }
 
     pub fn captured_at(&self) -> Duration {
@@ -242,151 +287,305 @@ impl EyeCrop {
 
 #[cfg(test)]
 mod tests {
+    use zeroize::ZeroizeOnDrop;
+
     use super::*;
 
     const WIDTH: u32 = 320;
     const HEIGHT: u32 = 240;
-    const EYES: EyePair = EyePair {
-        left: Point { x: 100.0, y: 100.0 },
-        right: Point { x: 200.0, y: 100.0 },
+    const LEVEL: EyePair = EyePair {
+        left: Point { x: 110.0, y: 120.0 },
+        right: Point { x: 210.0, y: 120.0 },
     };
 
-    fn value(x: u32, y: u32) -> u8 {
-        (x * 3 + y * 7) as u8
-    }
-
-    fn frame() -> FullFrame {
-        let pixels = (0..HEIGHT)
-            .flat_map(|y| (0..WIDTH).map(move |x| value(x, y)))
+    fn frame_of(width: u32, height: u32, value: impl Fn(u32, u32) -> u8) -> FullFrame {
+        let pixels = (0..height)
+            .flat_map(|y| (0..width).map(move |x| (x, y)))
+            .map(|(x, y)| value(x, y))
             .collect();
-        FullFrame::new(pixels, WIDTH, HEIGHT, Duration::from_millis(5)).unwrap()
+        FullFrame::new(pixels, width, height, Duration::from_millis(5)).unwrap()
     }
 
-    fn rect(x: u32, y: u32, width: u32, height: u32) -> Rect {
-        Rect {
-            x,
-            y,
+    fn eyes(left: (f32, f32), right: (f32, f32)) -> EyePair {
+        let point = |(x, y)| Point { x, y };
+        EyePair {
+            left: point(left),
+            right: point(right),
+        }
+    }
+
+    fn moved(from: (f32, f32), tilt_deg: f32, sideways: f32, down: f32) -> (f32, f32) {
+        let (sin, cos) = tilt_deg.to_radians().sin_cos();
+        (
+            from.0 + sideways * cos - down * sin,
+            from.1 + sideways * sin + down * cos,
+        )
+    }
+
+    fn tilted_eyes(middle: (f32, f32), tilt_deg: f32, distance: f32) -> EyePair {
+        eyes(
+            moved(middle, tilt_deg, -distance / 2.0, 0.0),
+            moved(middle, tilt_deg, distance / 2.0, 0.0),
+        )
+    }
+
+    fn area(centre: (f32, f32), width: u32, height: u32) -> StripArea {
+        StripArea {
+            centre: Point {
+                x: centre.0,
+                y: centre.1,
+            },
             width,
             height,
         }
     }
 
-    fn eyes(left: (f32, f32), right: (f32, f32)) -> EyePair {
-        EyePair {
-            left: Point {
-                x: left.0,
-                y: left.1,
-            },
-            right: Point {
-                x: right.0,
-                y: right.1,
-            },
-        }
+    fn error(eyes: EyePair, area: StripArea) -> Option<StripError> {
+        let frame = frame_of(WIDTH, HEIGHT, |_, _| 0);
+        frame.into_eye_strip(eyes, area).err()
     }
 
-    fn left_error(eyes: EyePair, rect: Rect) -> Option<CropError> {
-        frame().into_eyes(eyes, Some(rect), None).err()
+    fn all_tilts() -> impl Iterator<Item = f32> {
+        (0..24).map(|step| step as f32 * 15.0)
     }
 
     #[test]
-    fn crops_hold_the_right_pixels() {
-        let (l, r) = (rect(80, 85, 40, 30), rect(180, 85, 42, 28));
-        let crops = frame().into_eyes(EYES, Some(l), Some(r)).unwrap();
-        for (crop, rect) in [(crops.left.unwrap(), l), (crops.right.unwrap(), r)] {
-            let expected: Vec<u8> = (rect.y..rect.y + rect.height)
-                .flat_map(|y| (rect.x..rect.x + rect.width).map(move |x| value(x, y)))
-                .collect();
-            assert_eq!(crop.pixels(), expected);
-            assert_eq!(crop.rect(), rect);
-            assert_eq!(crop.captured_at(), Duration::from_millis(5));
-        }
-    }
-
-    #[test]
-    fn a_hidden_eye_is_left_out() {
-        let crops = frame()
-            .into_eyes(EYES, None, Some(rect(180, 85, 40, 30)))
+    fn level_strip_holds_the_camera_pixels_unchanged() {
+        let value = |x: u32, y: u32| (x * 3 + y * 7) as u8;
+        let wanted = area((158.0, 121.5), 180, 45);
+        let strip = frame_of(WIDTH, HEIGHT, value)
+            .into_eye_strip(LEVEL, wanted)
             .unwrap();
-        assert!(crops.left.is_none() && crops.right.is_some());
+        let expected: Vec<u8> = (99..144)
+            .flat_map(|y| (68..248).map(move |x| value(x, y)))
+            .collect();
+        assert_eq!(strip.pixels(), expected);
+        assert_eq!(strip.area(), wanted);
+        assert_eq!(strip.captured_at(), Duration::from_millis(5));
     }
 
     #[test]
-    fn crop_buffer_never_grows() {
-        let crops = frame()
-            .into_eyes(EYES, Some(rect(70, 80, 60, 40)), None)
-            .unwrap();
-        assert_eq!(crops.left.unwrap().pixels.capacity(), 60 * 40);
-    }
-
-    #[test]
-    fn largest_crop_is_accepted_and_one_more_pixel_is_not() {
-        assert_eq!(left_error(EYES, rect(70, 80, 60, 40)), None);
-        assert_eq!(
-            left_error(EYES, rect(70, 80, 61, 40)),
-            Some(CropError::TooLarge)
-        );
-        assert_eq!(
-            left_error(EYES, rect(70, 80, 60, 41)),
-            Some(CropError::TooLarge)
-        );
-    }
-
-    #[test]
-    fn crop_must_sit_on_its_own_eye() {
-        for wrong in [rect(130, 85, 40, 30), rect(180, 85, 40, 30)] {
-            assert_eq!(left_error(EYES, wrong), Some(CropError::NotOnItsEye));
+    fn turned_strip_is_level_and_every_pixel_comes_from_the_picture_up_to_its_edges() {
+        let slope = |x: u32, y: u32| (2 * x + y) as u8;
+        let gaps_px = (0..72).map(|step| step as f32 * 0.25);
+        let places = gaps_px.flat_map(|gap| {
+            [
+                (gap, (gap, 25.0)),
+                (gap, (100.0 - gap, 25.0)),
+                (gap, (50.0, gap)),
+                (gap, (50.0, 50.0 - gap)),
+            ]
+        });
+        let (mut accepted, mut refused) = (0, 0);
+        for (gap, middle) in places {
+            for tilt_deg in all_tilts() {
+                let pair = tilted_eyes(middle, tilt_deg, 13.0);
+                let strip = frame_of(100, 50, slope).into_eye_strip(pair, area(middle, 24, 6));
+                let Ok(strip) = strip else {
+                    assert!(gap < 14.0, "{middle:?} {tilt_deg}");
+                    refused += 1;
+                    continue;
+                };
+                accepted += 1;
+                for (index, &pixel) in strip.pixels().iter().enumerate() {
+                    let (sideways, down) = ((index % 24) as f32 - 11.5, (index / 24) as f32 - 2.5);
+                    let (x, y) = moved(middle, tilt_deg, sideways, down);
+                    let expected = 2.0 * (x - 0.5) + (y - 0.5);
+                    assert!(
+                        (f32::from(pixel) - expected).abs() < 0.51,
+                        "{middle:?} {tilt_deg}"
+                    );
+                }
+            }
         }
+        assert!(accepted > 1000 && refused > 1000);
     }
 
     #[test]
-    fn crop_outside_the_picture_is_refused() {
-        assert_eq!(
-            left_error(EYES, rect(300, 85, 40, 30)),
-            Some(CropError::OutsideFrame)
-        );
-        assert_eq!(
-            left_error(EYES, rect(u32::MAX, 85, 40, 30)),
-            Some(CropError::OutsideFrame)
-        );
-        assert_eq!(
-            left_error(EYES, rect(80, 85, 0, 30)),
-            Some(CropError::Empty)
-        );
-    }
-
-    #[test]
-    fn eyes_that_cannot_be_one_face_are_refused() {
-        let all = rect(0, 0, WIDTH, HEIGHT);
-        let two_people = eyes((20.0, 100.0), (300.0, 100.0));
-        for bad in [
-            two_people,
-            eyes((160.0, 120.0), (3200.0, 120.0)),
-            eyes((160.0, 120.0), (f32::INFINITY, 120.0)),
-            eyes((f32::NAN, 100.0), (200.0, 100.0)),
-            eyes((-1.0, 100.0), (50.0, 100.0)),
-        ] {
-            assert_eq!(left_error(bad, all), Some(CropError::BadEyes));
-        }
-    }
-
-    #[test]
-    fn whole_picture_never_fits_whatever_the_eyes_are() {
-        let all = rect(0, 0, WIDTH, HEIGHT);
-        for x in (0..WIDTH).step_by(20) {
-            for y in (0..HEIGHT).step_by(20) {
-                let pair = eyes((160.0, 120.0), (x as f32, y as f32));
-                assert!(left_error(pair, all).is_some());
+    fn turning_does_not_blur_a_curve() {
+        let bowl = |x: f32, y: f32| 4.0 * (x - 40.0).powi(2) + 3.0 * (y - 31.0).powi(2);
+        for tilt_deg in all_tilts() {
+            let middle = (40.8, 31.3);
+            let strip = frame_of(80, 60, |x, y| bowl(x as f32, y as f32).min(255.0) as u8)
+                .into_eye_strip(tilted_eyes(middle, tilt_deg, 16.0), area(middle, 8, 6))
+                .unwrap();
+            for (index, &pixel) in strip.pixels().iter().enumerate() {
+                let (sideways, down) = ((index % 8) as f32 - 3.5, (index / 8) as f32 - 2.5);
+                let (x, y) = moved(middle, tilt_deg, sideways, down);
+                let expected = bowl(x - 0.5, y - 0.5);
+                assert!((f32::from(pixel) - expected).abs() < 0.51, "{tilt_deg}");
             }
         }
     }
 
     #[test]
-    fn eyes_on_the_same_spot_are_refused() {
-        let same = eyes((100.0, 100.0), (100.0, 100.0));
-        for left in [Some(rect(95, 95, 10, 10)), None] {
-            let error = frame().into_eyes(same, left, None).err();
-            assert_eq!(error, Some(CropError::BadEyes));
+    fn largest_strip_is_accepted_and_one_more_pixel_is_not() {
+        let middle = (160.0, 120.0);
+        assert_eq!(error(LEVEL, area(middle, 200, 50)), None);
+        for (width, height) in [(201, 50), (200, 51), (50, 200), (u32::MAX, u32::MAX)] {
+            let refused = error(LEVEL, area(middle, width, height));
+            assert_eq!(refused, Some(StripError::TooLarge));
         }
+    }
+
+    #[test]
+    fn size_limits_hold_at_any_tilt() {
+        let middle = (160.0, 120.0);
+        for tilt_deg in all_tilts() {
+            let just_enough = tilted_eyes(middle, tilt_deg, 80.01);
+            assert_eq!(error(just_enough, area(middle, 160, 40)), None);
+            let just_too_close = tilted_eyes(middle, tilt_deg, 79.99);
+            for (width, height) in [(160, 1), (1, 40)] {
+                let refused = error(just_too_close, area(middle, width, height));
+                assert_eq!(refused, Some(StripError::TooLarge), "{tilt_deg}");
+            }
+        }
+    }
+
+    #[test]
+    fn centre_limits_follow_the_eyes_at_any_tilt() {
+        let middle = (160.0, 120.0);
+        for tilt_deg in all_tilts() {
+            let pair = tilted_eyes(middle, tilt_deg, 80.0);
+            let at = |sideways, down| area(moved(middle, tilt_deg, sideways, down), 150, 30);
+            for (sideways, down) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let accepted = at(sideways * 11.99, down * 3.99);
+                assert_eq!(error(pair, accepted), None, "{tilt_deg}");
+                for past in [
+                    at(sideways * 12.01, down * 3.99),
+                    at(sideways * 11.99, down * 4.01),
+                ] {
+                    assert_eq!(error(pair, past), Some(StripError::OffCentre), "{tilt_deg}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nothing_past_0_3_above_or_below_the_eyes_shows_at_any_tilt() {
+        let (middle, distance, kernel_reach) = ((160.0, 120.0), 80.0, 2.0 * 2f32.sqrt());
+        for tilt_deg in all_tilts() {
+            let (sin, cos) = tilt_deg.to_radians().sin_cos();
+            let brightest = |dark_px: f32, up_or_down: f32| {
+                let frame = frame_of(WIDTH, HEIGHT, |x, y| {
+                    let (x, y) = (x as f32 + 0.5 - middle.0, y as f32 + 0.5 - middle.1);
+                    if (y * cos - x * sin).abs() > dark_px {
+                        255
+                    } else {
+                        0
+                    }
+                });
+                let centre = moved(middle, tilt_deg, 0.0, up_or_down * 3.99);
+                let pair = tilted_eyes(middle, tilt_deg, distance + 0.01);
+                let strip = frame.into_eye_strip(pair, area(centre, 160, 40)).unwrap();
+                strip.pixels().iter().copied().max()
+            };
+            for up_or_down in [-1.0, 1.0] {
+                let limit_px = 0.3 * distance;
+                assert_eq!(brightest(limit_px + kernel_reach, up_or_down), Some(0));
+                assert_eq!(brightest(limit_px - kernel_reach, up_or_down), Some(255));
+            }
+        }
+    }
+
+    #[test]
+    fn no_eye_positions_let_more_than_a_low_strip_through() {
+        let (width, height) = (32, 24);
+        let grid = || {
+            (0..height)
+                .step_by(3)
+                .flat_map(move |y| (0..width).step_by(3).map(move |x| (x as f32, y as f32)))
+        };
+        for left in grid() {
+            for right in grid() {
+                let middle = ((left.0 + right.0) / 2.0, (left.1 + right.1) / 2.0);
+                for wanted in [
+                    area(middle, height + 1, 1),
+                    area(middle, 1, height / 4 + 1),
+                    area(middle, width, height),
+                    area(middle, height, width),
+                ] {
+                    let error = frame_of(width, height, |_, _| 0)
+                        .into_eye_strip(eyes(left, right), wanted)
+                        .err();
+                    assert!(
+                        matches!(error, Some(StripError::BadEyes | StripError::TooLarge)),
+                        "{left:?} {right:?} {wanted:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn eyes_half_the_shorter_side_apart_are_accepted() {
+        let widest = eyes((100.0, 120.0), (220.0, 120.0));
+        assert_eq!(error(widest, area((160.0, 120.0), 240, 60)), None);
+    }
+
+    #[test]
+    fn eyes_that_cannot_be_one_face_are_refused() {
+        let two_people = eyes((20.0, 100.0), (300.0, 100.0));
+        for bad in [
+            two_people,
+            eyes((99.9, 120.0), (220.0, 120.0)),
+            eyes((160.0, 120.0), (160.0, 120.0)),
+            eyes((160.0, 120.0), (3200.0, 120.0)),
+            eyes((160.0, 120.0), (f32::MAX, 120.0)),
+            eyes((160.0, 120.0), (f32::INFINITY, 120.0)),
+            eyes((f32::NAN, 120.0), (200.0, 120.0)),
+            eyes((160.0, f32::NAN), (200.0, f32::NAN)),
+            eyes((-0.1, 120.0), (50.0, 120.0)),
+            eyes((290.0, 120.0), (320.0, 120.0)),
+            eyes((160.0, 30.0), (160.0, -0.1)),
+            eyes((160.0, 240.0), (160.0, 210.0)),
+        ] {
+            let refused = error(bad, area((160.0, 120.0), 1, 1));
+            assert_eq!(refused, Some(StripError::BadEyes), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn eyes_almost_on_the_same_spot_give_nothing() {
+        let close = eyes((160.0, 120.0), (160.0, 121.99));
+        let refused = error(close, area((160.0, 121.0), 1, 1));
+        assert_eq!(refused, Some(StripError::TooLarge));
+    }
+
+    #[test]
+    fn centre_that_is_not_a_place_is_refused() {
+        for bad in [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::MAX,
+            f32::MIN,
+        ] {
+            for centre in [(bad, 120.0), (160.0, bad), (bad, bad)] {
+                let refused = error(LEVEL, area(centre, 100, 30));
+                assert_eq!(refused, Some(StripError::OffCentre), "{centre:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn strip_without_width_or_height_is_refused() {
+        for (width, height) in [(0, 30), (100, 0), (0, 0)] {
+            let refused = error(LEVEL, area((160.0, 120.0), width, height));
+            assert_eq!(refused, Some(StripError::Empty));
+        }
+    }
+
+    #[test]
+    fn frame_and_strip_are_wiped_and_the_strip_buffer_never_grows() {
+        fn is_wiped(_: &impl ZeroizeOnDrop) {}
+        let frame = frame_of(WIDTH, HEIGHT, |_, _| 0);
+        is_wiped(&frame.pixels);
+        let strip = frame
+            .into_eye_strip(LEVEL, area((160.0, 120.0), 200, 50))
+            .unwrap();
+        is_wiped(&strip.pixels);
+        assert_eq!(strip.pixels.capacity(), 200 * 50);
     }
 
     #[test]
