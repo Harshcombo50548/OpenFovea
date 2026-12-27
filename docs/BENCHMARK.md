@@ -12,7 +12,7 @@ How accuracy gets measured, so that two results can be compared. The calculation
 
 - The median and the 95th percentile of the error, over all samples that count.
 - The median error per screen region. The screen is split into 3 by 3 regions, and the position of the target decides which one a sample belongs to.
-- Precision as both RMS-S2S and SD, [as defined by Niehorster 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7725698/): the root mean square of the angle from one sample to the next, and of the angle to the mean gaze point. Both are worked out per target, and the median over the targets is reported.
+- Precision as both RMS-S2S and SD, [as defined by Niehorster 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7725698/): the root mean square of the angle from one sample to the next, and of the angle to the mean gaze point. Both are worked out per target, and the median over the targets is reported. Two samples with a lost one between them are not neighbours, so that jump is left out of RMS-S2S.
 - The two can rank trackers differently, and heavy smoothing makes RMS-S2S look good. RMS-S2S also depends on the frame rate, so it only compares trackers that run at the same one.
 - Lost samples, filtering, viewing distance, screen size, camera, and whether the head was free.
 

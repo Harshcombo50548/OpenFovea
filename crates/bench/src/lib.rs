@@ -1,5 +1,3 @@
 mod accuracy;
 
-pub use accuracy::{
-    Accuracy, EyePosition, Fixation, FromScreenCentre, Precision, Sample, ScreenSize,
-};
+pub use accuracy::{Accuracy, EyePosition, Fixation, FromScreenCentre, Sample, ScreenSize};
