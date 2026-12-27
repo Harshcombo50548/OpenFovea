@@ -50,6 +50,16 @@ cargo test --workspace
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Never post pictures of faces or eyes, your own included.
 
+## Using it in your project
+
+Use the code in anything, paid products included. Pass on the [licence](LICENSE) and the [NOTICE](NOTICE) file with it.
+
+A visible line in an about screen, the credits or a README is not required, but very welcome:
+
+```
+Eye tracking by OpenFovea - https://github.com/Harshcombo50548/OpenFovea
+```
+
 ## Licence
 
-Either [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
+[Apache-2.0](LICENSE)

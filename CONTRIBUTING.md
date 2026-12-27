@@ -65,6 +65,6 @@ CI runs the same. `cargo deny` needs `cargo install cargo-deny --locked`. If you
 
 ## Licence
 
-Unless you say otherwise, any contribution you intentionally submit for inclusion in this project, as defined in the Apache-2.0 licence, is dual licensed under MIT and Apache-2.0, without any additional terms or conditions.
+Unless you say otherwise, any contribution you intentionally submit for inclusion in this project, as defined in the [Apache-2.0 licence](LICENSE), is licensed under Apache-2.0, without any additional terms or conditions.
 
 Only send work you have the right to share. Models and data need a licence that allows commercial use.
