@@ -91,7 +91,7 @@ This is jitter only. Bias from head pose and calibration comes on top and usuall
 
 ## 8. Limits of the eye picture
 
-**One crop per eye**, the limit in `crates/core` today, tried with a 30x20 mm box around the eye that shrinks sideways as the head turns. The limits follow the distance between the eyes in the picture, and that shrinks too, while the height of the eye does not.
+**One crop per eye**, the first limit in `crates/core` and since replaced by the strip, tried with a 30x20 mm box around the eye that shrinks sideways as the head turns. The limits follow the distance between the eyes in the picture, and that shrinks too, while the height of the eye does not.
 
 | Head tilt | Box refused past a turn of |
 |---|---|
@@ -101,12 +101,12 @@ This is jitter only. Bias from head pose and calibration comes on top and usuall
 | 10 deg | 11 deg |
 | 12 deg | never fits |
 
-Where today's limits come from, as shares of the distance between the eyes (about 63 mm):
+Where those limits came from, as shares of the distance between the eyes (about 63 mm):
 
 - 0.6 wide is about 38 mm. An eye opening is about 30 mm wide, so this shows one eye with room to move, never two.
 - 0.4 high is about 25 mm: the eye and its lids, not the nose or the mouth.
 - The centre lies within 0.15 of its eye, so a crop cannot be pointed elsewhere.
-- The eyes may be at most half the picture's shorter side apart. A face that fills the picture reaches about 0.45. Anything wider is a wrong detection, such as the eyes of two people.
+- The eyes may be at most half the picture's shorter side apart. This one still holds for the strip. A face that fills the picture reaches about 0.45. Anything wider is a wrong detection, such as the eyes of two people.
 
 **One strip across both eyes**, with the [limits in the decisions](../DECISIONS.md#limits-of-the-eye-strip), tried on MediaPipe's [standard 3D face](https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj) scaled to 63 mm between the eyes, with a level strip cut the way SaccadeJS does it from a 1080p picture:
 
@@ -127,7 +127,7 @@ Where today's limits come from, as shares of the distance between the eyes (abou
 | Catmull-Rom | 2.40 | 75% | 1.85 |
 | Lanczos, 3 px | 2.19 | 90% | 1.96 |
 
-Catmull-Rom it is: it loses half as much detail as bilinear, and on the softer picture it is no worse than Lanczos, which took about 8 times as long in a plain version of both.
+Catmull-Rom it is: it loses half as much detail as bilinear, and on the softer picture it is no worse than Lanczos, which took about 8 times as long in a plain version of both. One strip of the full size from a 1920x1080 picture takes about 0.6 ms with the eyes 126 px apart (65 cm) and 0.95 ms at 182 px (45 cm), on a Ryzen 5 5600X. About 0.3 ms of that is wiping the picture. The largest strip the limits allow, with the eyes 540 px apart, takes about 6.4 ms, but a face that size fills the picture.
 
 ## Accuracy targets
 

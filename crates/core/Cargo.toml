@@ -1,6 +1,6 @@
 [package]
 name = "openfovea-core"
-description = "Shared types for OpenFovea: camera frames, eye crops and geometry"
+description = "Shared types for OpenFovea: camera frames, eye strips and geometry"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
