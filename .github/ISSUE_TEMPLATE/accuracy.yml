@@ -46,7 +46,7 @@ body:
     attributes:
       label: Eyewear
       options:
-        - None
+        - No eyewear
         - Glasses
         - Contacts
     validations:
