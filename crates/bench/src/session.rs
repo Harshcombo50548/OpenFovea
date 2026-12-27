@@ -48,6 +48,12 @@ pub struct SessionResult {
     pub accuracy: Option<Accuracy>,
 }
 
+impl ShownTarget {
+    pub fn counts_until_ms(&self) -> f64 {
+        self.appeared_ms + COUNTED_MS_AFTER_TARGET.end()
+    }
+}
+
 impl Setup {
     pub fn new(
         width_px: u32,
@@ -196,7 +202,21 @@ mod tests {
 
     fn measure(targets: &[ShownTarget], input: &str) -> SessionResult {
         let setup = Setup::new(2000, 1000, SCREEN, DISTANCE_CM).unwrap();
-        SessionResult::measure(setup, targets, &read_samples(input.as_bytes()).unwrap())
+        let samples: Vec<GazeSample> = read_samples(input.as_bytes()).map(Result::unwrap).collect();
+        SessionResult::measure(setup, targets, &samples)
+    }
+
+    #[test]
+    fn a_target_counts_until_1800_ms_after_it_appeared() {
+        let position = PixelPosition {
+            x_px: 0.0,
+            y_px: 0.0,
+        };
+        let shown = ShownTarget {
+            position,
+            appeared_ms: 500.0,
+        };
+        assert_eq!(shown.counts_until_ms(), 2300.0);
     }
 
     #[test]

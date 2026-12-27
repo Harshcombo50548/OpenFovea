@@ -13,6 +13,12 @@ pub struct GazeSample {
     pub(crate) gaze: Option<PixelPosition>,
 }
 
+impl GazeSample {
+    pub fn time_ms(&self) -> f64 {
+        self.time_ms
+    }
+}
+
 #[derive(Debug)]
 pub struct RefusedLine {
     pub number: usize,
@@ -48,28 +54,26 @@ impl fmt::Display for RefusedLine {
 
 impl std::error::Error for RefusedLine {}
 
-pub fn read_samples(input: impl BufRead) -> Result<Vec<GazeSample>, RefusedLine> {
-    let mut samples: Vec<GazeSample> = Vec::new();
-    for (index, line) in input.lines().enumerate() {
+pub fn read_samples(input: impl BufRead) -> impl Iterator<Item = Result<GazeSample, RefusedLine>> {
+    let mut previous_ms = f64::NEG_INFINITY;
+    (1..).zip(input.lines()).map(move |(number, line)| {
         let sample = line
             .map_err(LineProblem::Unreadable)
             .and_then(|line| parse_sample(&line))
-            .and_then(|sample| match samples.last() {
-                Some(previous) if sample.time_ms < previous.time_ms => {
+            .and_then(|sample| {
+                if sample.time_ms < previous_ms {
                     Err(LineProblem::TimeRunsBackwards {
-                        previous_ms: previous.time_ms,
+                        previous_ms,
                         time_ms: sample.time_ms,
                     })
+                } else {
+                    Ok(sample)
                 }
-                _ => Ok(sample),
             })
-            .map_err(|problem| RefusedLine {
-                number: index + 1,
-                problem,
-            })?;
-        samples.push(sample);
-    }
-    Ok(samples)
+            .map_err(|problem| RefusedLine { number, problem })?;
+        previous_ms = sample.time_ms;
+        Ok(sample)
+    })
 }
 
 fn parse_sample(line: &str) -> Result<GazeSample, LineProblem> {
@@ -102,9 +106,13 @@ fn finite(field: &str) -> Result<f64, LineProblem> {
 mod tests {
     use super::*;
 
+    fn read(input: &[u8]) -> Result<Vec<GazeSample>, RefusedLine> {
+        read_samples(input).collect()
+    }
+
     #[test]
     fn reads_positions_and_lost_samples_with_either_line_ending() {
-        let samples = read_samples("1234.5,,\r\n1250.25,-12.5,1440\n1250.25,0,0".as_bytes());
+        let samples = read("1234.5,,\r\n1250.25,-12.5,1440\n1250.25,0,0".as_bytes());
         let seen = |x_px, y_px| Some(PixelPosition { x_px, y_px });
         let expected = [
             (1234.5, None),
@@ -140,14 +148,14 @@ mod tests {
             ("19.5,,", "time runs backwards from 20 to 19.5 ms"),
         ] {
             let input = format!("10,5,5\n20,,\n{bad_line}\n40,5,5\n");
-            let refused = read_samples(input.as_bytes()).unwrap_err();
+            let refused = read(input.as_bytes()).unwrap_err();
             assert_eq!(refused.to_string(), format!("line 3: {reason}"));
         }
     }
 
     #[test]
     fn names_the_line_that_is_not_text() {
-        let refused = read_samples(&b"10,5,5\n20,\xff,5\n"[..]).unwrap_err();
+        let refused = read(b"10,5,5\n20,\xff,5\n").unwrap_err();
         assert_eq!(refused.number, 2);
         assert!(matches!(refused.problem, LineProblem::Unreadable(_)));
     }

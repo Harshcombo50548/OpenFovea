@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** the foundation is built. Next is the benchmark. Nothing tracks an eye yet.
+**Now:** the benchmark can run a session. Next is comparing existing gaze models with it. Nothing tracks an eye yet.
 
 ## Goal
 

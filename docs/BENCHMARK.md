@@ -1,6 +1,6 @@
 # Measuring accuracy
 
-How accuracy gets measured, so that two results can be compared. The calculation below and the reader for a tracker's output are in `crates/bench`, the window with the targets is in `crates/overlay`. They are not connected yet, so there is no session to run.
+How accuracy gets measured, so that two results can be compared. `crates/bench` shows the targets, reads a tracker's output and prints the result. There is no tracker in this repository yet, so it needs one from outside.
 
 ## Error
 
@@ -11,7 +11,7 @@ How accuracy gets measured, so that two results can be compared. The calculation
 ## What to report
 
 - The median and the 95th percentile of the error, over all samples that count.
-- The median error per screen region. The screen is split into 3 by 3 regions, and the position of the target decides which one a sample belongs to.
+- The median error per screen region. The screen is split into 3 by 3 regions, and the position of the target decides which one a sample belongs to. A region holds only 1 to 4 of the 20 targets, so its median from one session is rough.
 - Precision as both RMS-S2S and SD, [as defined by Niehorster 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7725698/): the root mean square of the angle from one sample to the next, and of the angle to the mean gaze point. Both are worked out per target, and the median over the targets is reported. Two samples with a lost one between them are not neighbours, so that jump is left out of RMS-S2S.
 - The two can rank trackers differently, and heavy smoothing makes RMS-S2S look good. RMS-S2S also depends on the frame rate, so it only compares trackers that run at the same one.
 - Lost samples, filtering, viewing distance, screen size, camera, and whether the head was free.
@@ -36,6 +36,12 @@ Any tracker can be measured if it writes one line of text per sample: `time_ms,x
 The eye is assumed to stay straight in front of the screen centre at the given distance. Samples outside the time that counts are ignored, lost ones included. A target without a single gaze point is counted and shown above the error, because the error cannot include it.
 
 ## Running a session
+
+```
+<tracker> | cargo run -p openfovea-bench -- <screen> <width_cm> <height_cm> <distance_cm>
+```
+
+Without the four numbers it lists the screens. The targets appear once the tracker has sent its first sample. A session has 20 of them and takes about 41 seconds. Esc ends it without a result, and so does a click into another window.
 
 - Show each target for 2 seconds and use the samples from 800 to 1800 ms.
 - The time a target appeared is the first refresh of its screen after Windows picked up the picture. It can be one refresh off, and the delay of the monitor itself is not included.
