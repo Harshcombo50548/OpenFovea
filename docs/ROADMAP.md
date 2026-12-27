@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** the benchmark can run a session. Next is comparing existing gaze models with it. Nothing tracks an eye yet.
+**Now:** comparing gaze models on the same recordings. A test setup outside this repository follows the eyes with a borrowed model. The app itself does not track anything yet.
 
 ## Goal
 
@@ -17,9 +17,60 @@ Each stage ends with a measured result, and the pass mark is written down before
 | 0. Foundation | Privacy rules enforced by types and tests, project structure, research | Done |
 | 1. Benchmark | [Error measurement](BENCHMARK.md) and a comparison of existing gaze models on the same recordings | One model is picked, with a median error under 3 degrees and the head still |
 | 2. First preview | Camera capture from a phone over USB, the picked model in Rust, one-minute calibration, gaze overlay | Someone else can run it, and its measured error is in the README |
-| 3. Stays accurate | Calibration with head movement, recovery after a camera bump, small corrections while in use | It beats every tracker from stage 1 with free head movement, and recovers from a bump within 2 seconds |
+| 3. Stays accurate | Calibration with head movement, a camera that can stand anywhere, recovery after a bump, small corrections while in use | It beats every tracker from stage 1 with free head movement, and recovers from a bump within 2 seconds |
 | 4. More cameras | Other places for the phone, such as on top of the screen, then 1080p webcams | The error is measured for each of them, with the same person and screen |
 | 5. Every setup | 720p webcams, difficult light, glasses, several monitors, slower PCs | Results from at least five people, then a stable release |
+
+## Checkpoints to the first version
+
+Stage 2 ends with a preview. The first version, v0.1, is out when every box below is ticked. Stage 3 goes on after that with recovery from a bump.
+
+A box is ticked by a merged change or by a measurement on new recordings, and its pass mark is not moved to make it fit.
+
+### Stage 1: Benchmark
+
+- [x] Error in degrees, tested on generated gaze
+- [x] A session with 20 targets, run from start to result
+- [x] First gaze model measured
+- [ ] Head angle from a low camera: within 3 degrees
+- [ ] Second gaze model measured on the same recordings
+- [ ] Five sessions on different days, two of them kept aside for the final check
+- [ ] One model picked
+
+### Stage 2: First preview
+
+- [x] Privacy limits for the eye picture
+- [ ] Eye picture on the PC: at most 40 ms after it was taken, 60 times a second
+- [ ] Gaze model in Rust: same numbers as the original, at most 10 ms a picture
+- [ ] Taken to gaze known: at most 60 ms
+- [ ] Calibration in under a minute
+- [ ] Gaze overlay on top of windowed games
+- [ ] Installer, and a release someone else has run
+
+### Stage 3: Stays accurate
+
+- [ ] Head still: at most 1.0 degrees
+- [ ] Head still in the dark: at most 1.5 degrees
+- [ ] Head moving: at most 1.3 degrees
+- [ ] Sitting to the side: at most 1.5 degrees
+- [ ] New sitting without a new calibration: at most 3.0 degrees
+- [ ] Camera moved, then five dots: at most 2.0 degrees
+- [ ] Eyes lost in at most 2% of the pictures
+
+All errors are medians, measured [this way](BENCHMARK.md).
+
+### First measurements
+
+One person, one evening, a phone camera below the screen, a borrowed model taught with 13 dots and checked on 20 others. A first look, not a result about people in general.
+
+| | Median error | 95% within |
+|---|---|---|
+| Head still | 1.10 deg | 3.2 deg |
+| Head moving | 1.74 deg | 4.5 deg |
+| Sitting to the side | 2.87 deg | 6.3 deg |
+| Head still in the dark | 1.78 deg | 4.3 deg |
+
+From taking a picture to knowing the gaze: 131 ms on average.
 
 ## Targets
 
