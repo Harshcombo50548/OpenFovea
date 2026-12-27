@@ -6,7 +6,7 @@ What is settled and why, and what still has to be proven. Reopening a settled de
 
 | Topic | Decision | Why |
 |---|---|---|
-| Licence | MIT OR Apache-2.0 | The Rust standard and easy to adopt. The cost: a company can use it in a closed product |
+| Licence | Apache-2.0 with a [NOTICE](../NOTICE) file | Easy to adopt, and the project's name and link travel with the code. MIT as a second choice would let people skip the NOTICE. The costs: a company can use it in a closed product, and it [does not mix with GPLv2-only code](https://www.gnu.org/licenses/license-list.html#apache2) |
 | Language | Rust for everything that runs live, Python only for training | Speed, one small program, no runtime to install |
 | Faces | No face is recorded in any form, by any part | The core promise of the project |
 | Recording | Off by default, on the local disk only, no upload feature | Eye pictures can identify a person, so they are personal data |
