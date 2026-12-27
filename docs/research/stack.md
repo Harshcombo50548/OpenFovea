@@ -41,6 +41,18 @@ What the options for capture, inference and the overlay can and cannot do on Win
 - scrcpy's server runs through `app_process` with no install. Camera mode needs Android 12+ ([docs](https://github.com/Genymobile/scrcpy/blob/master/doc/camera.md)).
 - scrcpy's [camera code](https://github.com/Genymobile/scrcpy/blob/master/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java) sets only fps, torch and zoom: no exposure, focus, OIS or stabilisation control. Crop is fixed at start, and the protocol is officially internal.
 - **Warning:** one user measured 300-500 ms on a Pixel 4a rear camera against about 50 ms on the front ([#6628](https://github.com/Genymobile/scrcpy/issues/6628)). Measure this first.
+- **Measured on an Android phone from 2021** with a covered lens, from the start of the exposure to the picture being ready on the PC. Medians, except scrcpy, which is a mean:
+
+  | Way | Exposure | Delay | Pictures a second |
+  |---|---|---|---|
+  | scrcpy, H.264, 4K | 8 ms | 76 ms | 30 |
+  | Own program, raw 4K through an `ImageReader` | automatic | 131 ms | 30 |
+  | Own program, raw 1080p through an `ImageReader` | 30 / 8 ms | 67 / 45 ms | 30 |
+  | Own program, 120 a second asked for, cut on the GPU | 8 ms | 38 ms | 58 |
+  | The same with 240 asked for | 4 ms | 30 ms | not counted |
+
+  The last two cut a strip across the eyes in full detail and a shrunk face, and send both without video coding. Over 5 minutes it stayed below 40 ms in the middle and 45 in 99% of the pictures, 14 stalls of half a second left no pile-up, and the phone reached 31 C.
+- The clocks of phone and PC drift apart, here by about 17 millionths or 5 ms in 5 minutes, so they have to be compared all the time.
 - With `CENTER_ONLY` cropping an off-centre crop is moved back to the centre ([docs](https://developer.android.com/reference/android/hardware/camera2/CameraCharacteristics#SCALER_CROPPING_TYPE)). The crop has to happen in software or on the phone GPU.
 - High-speed modes (120 fps and up) accept only one or two surfaces in the `PRIVATE` format, for preview or a hardware video encoder. A surface the CPU reads often is refused ([source](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/hardware/camera2/utils/SurfaceUtils.java)). So no plain `YUV_420_888` reader: the frames have to go through the GPU.
 - UVC webcam mode needs manufacturer support and tops out at 720p30 uncompressed on USB 2.0 ([AOSP](https://source.android.com/docs/core/camera/webcam)).
