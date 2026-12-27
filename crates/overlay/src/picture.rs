@@ -1,30 +1,53 @@
 use crate::session::Target;
 
-const BACKGROUND: u32 = 0xff80_8080;
-const MARK: u32 = 0xff00_0000;
-const DISC_RADIUS_PX: u32 = 13;
-const CENTRE_RADIUS_PX: u32 = 4;
+const BACKGROUND: [u8; 3] = [32, 32, 32];
+const RED: [u8; 3] = [255, 42, 42];
+const WHITE: [u8; 3] = [255, 255, 255];
+const CENTRE_RADIUS_PX: f32 = 4.0;
+const DISC_RADIUS_PX: f32 = 13.0;
+const GLOW_RADIUS_PX: u32 = 60;
+const GLOW_BESIDE_THE_DISC: f32 = 0.7;
 
 pub(crate) fn draw(width_px: u32, height_px: u32, target: Target) -> Vec<u32> {
-    let mut pixels = vec![BACKGROUND; (width_px * height_px) as usize];
-    let left = target.x_px.saturating_sub(DISC_RADIUS_PX);
-    let top = target.y_px.saturating_sub(DISC_RADIUS_PX);
+    let mut pixels = vec![opaque(BACKGROUND); (width_px * height_px) as usize];
+    let left = target.x_px.saturating_sub(GLOW_RADIUS_PX);
+    let top = target.y_px.saturating_sub(GLOW_RADIUS_PX);
     let rows = pixels.chunks_exact_mut(width_px as usize);
-    for (y, row) in (top..=target.y_px + DISC_RADIUS_PX).zip(rows.skip(top as usize)) {
-        let columns = left..=target.x_px + DISC_RADIUS_PX;
+    for (y, row) in (top..=target.y_px + GLOW_RADIUS_PX).zip(rows.skip(top as usize)) {
+        let columns = left..=target.x_px + GLOW_RADIUS_PX;
         for (x, pixel) in columns.zip(row.iter_mut().skip(left as usize)) {
-            if is_marked(x.abs_diff(target.x_px), y.abs_diff(target.y_px)) {
-                *pixel = MARK;
-            }
+            *pixel = opaque(colour(x.abs_diff(target.x_px), y.abs_diff(target.y_px)));
         }
     }
     pixels
 }
 
-fn is_marked(across_px: u32, down_px: u32) -> bool {
-    let within = |radius: u32| across_px * across_px + down_px * down_px <= radius * radius;
-    let on_cross = across_px.min(down_px) <= CENTRE_RADIUS_PX;
-    within(CENTRE_RADIUS_PX) || (within(DISC_RADIUS_PX) && !on_cross)
+fn colour(across_px: u32, down_px: u32) -> [u8; 3] {
+    let from_centre_px = (across_px as f32).hypot(down_px as f32);
+    let on_cross = across_px.min(down_px) as f32 <= CENTRE_RADIUS_PX;
+    if from_centre_px <= CENTRE_RADIUS_PX {
+        WHITE
+    } else if from_centre_px > DISC_RADIUS_PX {
+        glow(from_centre_px)
+    } else if on_cross {
+        BACKGROUND
+    } else {
+        RED
+    }
+}
+
+fn glow(from_centre_px: f32) -> [u8; 3] {
+    let fade_px = GLOW_RADIUS_PX as f32 - DISC_RADIUS_PX;
+    let left = ((GLOW_RADIUS_PX as f32 - from_centre_px) / fade_px).max(0.0);
+    let strength = GLOW_BESIDE_THE_DISC * left * left;
+    std::array::from_fn(|channel| {
+        let (dark, red) = (f32::from(BACKGROUND[channel]), f32::from(RED[channel]));
+        (dark + (red - dark) * strength).round() as u8
+    })
+}
+
+fn opaque([red, green, blue]: [u8; 3]) -> u32 {
+    u32::from_be_bytes([255, red, green, blue])
 }
 
 #[cfg(test)]
@@ -39,7 +62,7 @@ mod tests {
         assert_eq!(pixels.len(), (WIDTH * HEIGHT) as usize);
         (0..)
             .zip(pixels)
-            .filter(|&(_, pixel)| pixel == MARK)
+            .filter(|&(_, pixel)| pixel == opaque(RED) || pixel == opaque(WHITE))
             .map(|(index, _)| (index % WIDTH, index / WIDTH))
             .collect()
     }
@@ -83,5 +106,27 @@ mod tests {
                 assert!(distance_px <= 13, "{x}, {y} belongs to {x_px}, {y_px}");
             }
         }
+    }
+
+    #[test]
+    fn the_glow_fades_into_the_background() {
+        let red_at = |from_centre_px: u32| colour(from_centre_px, 0)[0];
+        let beside_the_disc = DISC_RADIUS_PX as u32 + 1;
+        let fades = (beside_the_disc..GLOW_RADIUS_PX).all(|px| red_at(px + 1) <= red_at(px));
+        assert!(fades);
+        assert!(red_at(beside_the_disc) > 150);
+        assert_eq!(colour(GLOW_RADIUS_PX, 0), BACKGROUND);
+        assert_eq!(colour(GLOW_RADIUS_PX, GLOW_RADIUS_PX), BACKGROUND);
+    }
+
+    #[test]
+    fn the_disc_and_the_centre_stand_out_from_the_background() {
+        let luminance = |colour: [u8; 3]| {
+            let [red, green, blue] = colour.map(|value| (f64::from(value) / 255.0).powf(2.2));
+            0.2126 * red + 0.7152 * green + 0.0722 * blue
+        };
+        let contrast = |colour| (luminance(colour) + 0.05) / (luminance(BACKGROUND) + 0.05);
+        assert!(contrast(RED) > 4.0);
+        assert!(contrast(WHITE) > 15.0);
     }
 }
