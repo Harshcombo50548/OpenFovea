@@ -174,12 +174,13 @@ fn means(
 ) -> Zeroizing<Vec<f32>> {
     let mut result = Zeroizing::new(vec![0.0; PIXELS]);
     for line in 0..PIXELS / length {
+        let at = |place: usize| {
+            f64::from(picture[index(line, place.saturating_sub(reach).min(length - 1))])
+        };
+        let mut sum: f64 = (0..=2 * reach).map(at).sum();
         for place in 0..length {
-            let sum: f32 = (0..=2 * reach)
-                .map(|offset| (place + offset).saturating_sub(reach).min(length - 1))
-                .map(|near| picture[index(line, near)])
-                .sum();
-            result[index(line, place)] = sum / (2 * reach + 1) as f32;
+            result[index(line, place)] = (sum / (2 * reach + 1) as f64) as f32;
+            sum += at(place + 2 * reach + 1) - at(place);
         }
     }
     result
