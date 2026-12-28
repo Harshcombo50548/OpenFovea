@@ -9,6 +9,8 @@ const MAX_STRIP_HEIGHT_PER_EYE_DISTANCE: f32 = 0.5;
 const MAX_SIDEWAYS_OFFSET_PER_EYE_DISTANCE: f32 = 0.15;
 const MAX_UP_OR_DOWN_OFFSET_PER_EYE_DISTANCE: f32 = 0.05;
 const MAX_EYE_DISTANCE_PER_SHORTER_SIDE: f32 = 0.5;
+const PIXELS_AT_ONCE: usize = 32;
+const FIRST_WITHOUT_FRACTION: f32 = 8_388_608.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
@@ -111,13 +113,21 @@ impl EyeLine {
     }
 }
 
-fn catmull_rom_weights(t: f32) -> [f32; 4] {
-    let (t2, t3) = (t * t, t * t * t);
+fn whole_part(position: f32) -> f32 {
+    let nearest = (position + FIRST_WITHOUT_FRACTION) - FIRST_WITHOUT_FRACTION;
+    nearest - if nearest > position { 1.0 } else { 0.0 }
+}
+
+fn whole_number(whole: f32) -> u32 {
+    (whole + FIRST_WITHOUT_FRACTION).to_bits() - FIRST_WITHOUT_FRACTION.to_bits()
+}
+
+fn catmull_rom_weights(t: [f32; PIXELS_AT_ONCE]) -> [[f32; PIXELS_AT_ONCE]; 4] {
     [
-        (-t3 + 2.0 * t2 - t) / 2.0,
-        (3.0 * t3 - 5.0 * t2 + 2.0) / 2.0,
-        (-3.0 * t3 + 4.0 * t2 + t) / 2.0,
-        (t3 - t2) / 2.0,
+        t.map(|t| (-(t * t * t) + 2.0 * (t * t) - t) / 2.0),
+        t.map(|t| (3.0 * (t * t * t) - 5.0 * (t * t) + 2.0) / 2.0),
+        t.map(|t| (-3.0 * (t * t * t) + 4.0 * (t * t) + t) / 2.0),
+        t.map(|t| (t * t * t - t * t) / 2.0),
     ]
 }
 
@@ -218,13 +228,18 @@ impl FullFrame {
             return Err(StripError::OutsideFrame);
         }
 
-        let mut pixels = Zeroizing::new(Vec::with_capacity(
-            area.width as usize * area.height as usize,
-        ));
-        for row in 0..area.height {
-            pixels.extend(
-                (0..area.width).map(|column| self.sample(line.pixel_centre(area, column, row))),
-            );
+        let width = area.width as usize;
+        let mut pixels = Zeroizing::new(vec![0; width * area.height as usize]);
+        let mut near = Zeroizing::new([[0; PIXELS_AT_ONCE]; 4]);
+        for (row, pixels) in (0..area.height).zip(pixels.chunks_exact_mut(width)) {
+            let blocks = pixels.chunks_mut(PIXELS_AT_ONCE);
+            for (first, pixels) in (0..area.width).step_by(PIXELS_AT_ONCE).zip(blocks) {
+                let points = array::from_fn(|index| {
+                    let column = (first + index as u32).min(last_column);
+                    line.pixel_centre(area, column, row)
+                });
+                self.sample(points, &mut near, pixels);
+            }
         }
         Ok(EyeStrip {
             pixels,
@@ -264,20 +279,42 @@ impl FullFrame {
             && (1.5..self.height as f32 - 1.5).contains(&point.y)
     }
 
-    fn sample(&self, point: Point) -> u8 {
-        let (x, y) = (point.x - 0.5, point.y - 0.5);
-        let (column, row) = (x as usize, y as usize);
-        let column_weights = catmull_rom_weights(x - column as f32);
-        let row_weights = catmull_rom_weights(y - row as f32);
+    fn sample(
+        &self,
+        points: [Point; PIXELS_AT_ONCE],
+        near: &mut [[u32; PIXELS_AT_ONCE]; 4],
+        pixels: &mut [u8],
+    ) {
+        let (x, y) = (points.map(|p| p.x - 1.5), points.map(|p| p.y - 1.5));
+        let (left, top) = (x.map(whole_part), y.map(whole_part));
+        let column_weights = catmull_rom_weights(array::from_fn(|i| x[i] - left[i]));
+        let row_weights = catmull_rom_weights(array::from_fn(|i| y[i] - top[i]));
+
         let width = self.width as usize;
-        let first = (row - 1) * width + column - 1;
-        let mut columns = [0.0; 4];
-        for (line, weight) in self.pixels[first..].chunks(width).zip(row_weights) {
-            let line = [line[0], line[1], line[2], line[3]].map(f32::from);
-            columns = array::from_fn(|i| columns[i] + weight * line[i]);
+        let first: [usize; PIXELS_AT_ONCE] = array::from_fn(|i| {
+            whole_number(top[i]) as usize * width + whole_number(left[i]) as usize
+        });
+        let length = self.pixels.len() - 3 * width;
+        let rows: [&[u8]; 4] = array::from_fn(|row| &self.pixels[row * width..][..length]);
+        for (i, first) in first.into_iter().enumerate() {
+            for (near, row) in near.iter_mut().zip(rows) {
+                let four = &row[first..first + 4];
+                near[i] = u32::from_le_bytes([four[0], four[1], four[2], four[3]]);
+            }
         }
-        let sum: f32 = columns.iter().zip(column_weights).map(|(c, w)| c * w).sum();
-        (sum + 0.5) as u8
+
+        let mut sums = [0.0; PIXELS_AT_ONCE];
+        for (column, weights) in column_weights.iter().enumerate() {
+            for (i, sum) in sums.iter_mut().enumerate() {
+                let weighted = |row: usize| {
+                    let pixel = near[row][i] >> (8 * column) & 0xff;
+                    row_weights[row][i] * pixel as f32
+                };
+                *sum += (weighted(0) + weighted(1) + weighted(2) + weighted(3)) * weights[i];
+            }
+        }
+        let grey = sums.map(|sum| whole_number(whole_part((sum + 0.5).clamp(0.0, 255.0))) as u8);
+        pixels.copy_from_slice(&grey[..pixels.len()]);
     }
 }
 
@@ -431,6 +468,41 @@ mod tests {
                 let expected = bowl(x - 0.5, y - 0.5);
                 assert!((f32::from(pixel) - expected).abs() < 0.51, "{tilt_deg}");
             }
+        }
+    }
+
+    #[test]
+    fn half_a_pixel_aside_a_line_spreads_over_two_and_nothing_leaves_black_and_white() {
+        let upright = eyes((160.0, 70.0), (160.0, 170.0));
+        for line_at in [90, 116, 117, 118, 152] {
+            for (background, line, spread) in [(0, 160, 90), (255, 95, 165)] {
+                let value = |is_line| if is_line { line } else { background };
+                let expected: Vec<u8> = (0..70)
+                    .map(|place| match line_at - place {
+                        85 | 86 => spread,
+                        _ => background,
+                    })
+                    .collect();
+                let across = frame_of(WIDTH, HEIGHT, |x, _| value(x == line_at + 40))
+                    .into_eye_strip(LEVEL, area((160.5, 120.0), 70, 1))
+                    .unwrap();
+                assert_eq!(across.pixels(), expected, "{line_at}");
+                let down = frame_of(WIDTH, HEIGHT, |_, y| value(y == line_at))
+                    .into_eye_strip(upright, area((160.0, 120.5), 70, 1))
+                    .unwrap();
+                assert_eq!(down.pixels(), expected, "{line_at}");
+            }
+        }
+    }
+
+    #[test]
+    fn whole_parts_are_exact_in_frames_of_up_to_eight_million_pixels_a_side() {
+        for whole in [0.0, 1.0, 2.0, 4095.0, 4096.0, 8_388_606.0, 8_388_607.0_f32] {
+            let next = whole + 1.0;
+            for position in [whole, whole.next_up(), whole + 0.5, next.next_down()] {
+                assert_eq!(whole_part(position), whole, "{position}");
+            }
+            assert_eq!(f64::from(whole_number(whole)), f64::from(whole));
         }
     }
 

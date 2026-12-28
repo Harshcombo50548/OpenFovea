@@ -95,45 +95,41 @@ struct Shrunk<'a> {
 impl Shrunk<'_> {
     fn eye(&self, from_centre_px: f32, direction: f32) -> Vec<f32> {
         let area = self.strip.area();
-        let from_middle = |index: usize, count: usize| index as f32 + 0.5 - count as f32 / 2.0;
-        let mut pixels = Vec::with_capacity(PIXELS);
-        for row in 0..ROWS {
-            let y = area.height as f32 / 2.0 + from_middle(row, ROWS) * self.step;
-            pixels.extend((0..COLUMNS).map(|column| {
-                let sideways = from_middle(column, COLUMNS) * self.step * direction;
-                self.mean_around(area.width as f32 / 2.0 + from_centre_px + sideways, y)
-            }));
-        }
-        pixels
-    }
-
-    fn mean_around(&self, x: f32, y: f32) -> f32 {
         let places = (self.step.ceil() as usize).max(1);
         let apart = self.step / places as f32;
-        let first = -apart * (places - 1) as f32 / 2.0;
-        let mut sum = 0.0;
-        for row in 0..places {
-            for column in 0..places {
-                sum += self.between_pixels(
-                    x + first + column as f32 * apart,
-                    y + first + row as f32 * apart,
-                );
+        let along = |count: usize, length: u32, from_centre_px: f32, apart: f32| -> Vec<_> {
+            let middle = length as f32 / 2.0 + from_centre_px;
+            let from_middle = |place| place as f32 + 0.5 - (count * places) as f32 / 2.0;
+            (0..count * places)
+                .map(|place| neighbours(middle + from_middle(place) * apart, length as usize))
+                .collect()
+        };
+
+        let across = along(COLUMNS, area.width, from_centre_px, apart * direction);
+        let mut narrow = Zeroizing::new(Vec::with_capacity(area.height as usize * COLUMNS));
+        for line in self.strip.pixels().chunks_exact(area.width as usize) {
+            let between = |&(left, right, x): &(usize, usize, f32)| {
+                f32::from(line[left]) * (1.0 - x) + f32::from(line[right]) * x
+            };
+            let sums = across
+                .chunks_exact(places)
+                .map(|near| near.iter().map(between).sum::<f32>());
+            narrow.extend(sums);
+        }
+
+        let mut pixels = vec![0.0; PIXELS];
+        let share = 1.0 / (places * places * 255) as f32;
+        for (place, (above, below, y)) in
+            along(ROWS, area.height, 0.0, apart).into_iter().enumerate()
+        {
+            let row = &mut pixels[place / places * COLUMNS..][..COLUMNS];
+            let above = &narrow[above * COLUMNS..][..COLUMNS];
+            let below = &narrow[below * COLUMNS..][..COLUMNS];
+            for ((pixel, above), below) in row.iter_mut().zip(above).zip(below) {
+                *pixel += (above * (1.0 - y) + below * y) * share;
             }
         }
-        sum / (places * places) as f32
-    }
-
-    fn between_pixels(&self, x: f32, y: f32) -> f32 {
-        let area = self.strip.area();
-        let (left, right, x) = neighbours(x, area.width as usize);
-        let (above, below, y) = neighbours(y, area.height as usize);
-        let pixels = self.strip.pixels();
-        let at = |row: usize, column: usize| {
-            f32::from(pixels[row * area.width as usize + column]) / 255.0
-        };
-        let upper = at(above, left) * (1.0 - x) + at(above, right) * x;
-        let lower = at(below, left) * (1.0 - x) + at(below, right) * x;
-        upper * (1.0 - y) + lower * y
+        pixels
     }
 }
 
