@@ -81,7 +81,7 @@ All errors are medians, measured [this way](BENCHMARK.md).
 
 One person, one evening, a phone camera below the screen, a borrowed model taught with 13 dots and checked on 20 others. A first look, not a result about people in general.
 
-The second column is the same model with its [direction followed in space](DECISIONS.md#settled) and steadied while the eyes rest. Both columns come from the same recordings, so they still have to be confirmed on new ones.
+The second column is the same model with its [direction followed in space](DECISIONS.md#still-to-be-proven) and steadied while the eyes rest. Both columns come from the same recordings. [New ones](#what-each-step-adds) point the same way.
 
 | | Model alone | Followed in space | 95% within |
 |---|---|---|---|
@@ -92,6 +92,24 @@ The second column is the same model with its [direction followed in space](DECIS
 | New sitting, old calibration | 9.4 deg | 9.1 deg | 10.8 deg |
 
 From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one. A first run of 24 seconds on real eyes came to 103 ms, so it still has to be found out where the rest goes.
+
+### What each step adds
+
+The borrowed model again, median error in degrees. The first day is where the steps were worked out, the second one was new to them:
+
+| | Model alone | Followed in space | Steadied too |
+|---|---|---|---|
+| 26.12.27, head still, light and dark | 1.44 | 1.46 | 1.20 |
+| 26.12.27, head moving | 1.74 | 1.56 | 1.25 |
+| 26.12.27, sitting to the side | 2.87 | 2.04 | 1.99 |
+| 26.12.28, head still | 3.38 | 2.72 | 2.71 |
+| 26.12.28, head moving | 1.02 | 0.81 | 0.72 |
+| 26.12.28, sitting to the side | 5.45 | 4.64 | 4.69 |
+| 26.12.28, phone nudged | 3.10 | 2.38 | 2.27 |
+
+The rows of 26.12.28 are means of two takes. In one of its two takes with the head still, the model alone was better (1.15 against 1.49).
+
+Carrying the tilt of the head along was tested with the project's own network on 26.12.27: from 2.02 to 1.82 with the head moving and from 2.47 to 2.17 sitting to the side. That network had seen the same places on the screen in other sittings, so these errors may be too good, and it was another training run than the ones below. The borrowed network does better with the eyes turned back upright: 1.53 against 1.74 on dots left out of the calibration, 13 dots in each of five recordings of 26.12.27 with the head still.
 
 ### The project's own network
 
