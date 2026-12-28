@@ -2,8 +2,6 @@ use zeroize::Zeroizing;
 
 use crate::network::{Weights, WeightsError};
 
-const SUMS_AT_ONCE: usize = 24;
-
 pub struct Map {
     pub rows: usize,
     pub columns: usize,
@@ -44,18 +42,21 @@ impl Convolution {
             input.columns.div_ceil(self.step),
         );
         let mut values = Zeroizing::new(self.bias.repeat(rows * columns));
-        let near = |place: usize, offset: usize, count: usize| {
-            let near = (place * self.step + offset).checked_sub(self.size / 2);
-            near.filter(|near| *near < count)
-        };
-        let kernel = self.weights.chunks_exact(self.depth_in * self.depth);
-        for (place, weights) in kernel.enumerate() {
-            for (index, sums) in values.chunks_exact_mut(self.depth).enumerate() {
-                let row = near(index / columns, place / self.size, input.rows);
-                let column = near(index % columns, place % self.size, input.columns);
-                if let (Some(row), Some(column)) = (row, column) {
-                    let pixel = (row * input.columns + column) * self.depth_in;
-                    add_weighted(sums, &input.values[pixel..pixel + self.depth_in], weights);
+        let reach = self.size / 2;
+        for (index, sums) in values.chunks_exact_mut(self.depth).enumerate() {
+            let (row, column) = (index / columns * self.step, index % columns * self.step);
+            let first = column.saturating_sub(reach);
+            let end = (column + reach + 1).min(input.columns);
+            for kernel_row in 0..self.size {
+                let row = (row + kernel_row).checked_sub(reach);
+                if let Some(row) = row.filter(|row| *row < input.rows) {
+                    let pixels = row * input.columns + first..row * input.columns + end;
+                    let place = kernel_row * self.size + first + reach - column;
+                    add_weighted(
+                        sums,
+                        &input.values[pixels.start * self.depth_in..pixels.end * self.depth_in],
+                        &self.weights[place * self.depth_in * self.depth..],
+                    );
                 }
             }
         }
@@ -99,24 +100,29 @@ impl Linear {
 }
 
 fn add_weighted(sums: &mut [f32], input: &[f32], weights: &[f32]) {
+    let done = add_in_groups_of::<24>(sums, 0, input, weights);
+    let done = add_in_groups_of::<12>(sums, done, input, weights);
+    add_in_groups_of::<1>(sums, done, input, weights);
+}
+
+fn add_in_groups_of<const COUNT: usize>(
+    sums: &mut [f32],
+    mut done: usize,
+    input: &[f32],
+    weights: &[f32],
+) -> usize {
     let depth = sums.len();
-    let (groups, rest) = sums.as_chunks_mut::<SUMS_AT_ONCE>();
-    let first_of_rest = groups.len() * SUMS_AT_ONCE;
-    for (group, sums) in groups.iter_mut().enumerate() {
+    while let Some(sums) = sums[done..].first_chunk_mut::<COUNT>() {
         let mut total = *sums;
         for (value, weights) in input.iter().zip(weights.chunks_exact(depth)) {
-            let weights = &weights.as_chunks::<SUMS_AT_ONCE>().0[group];
-            for (sum, weight) in total.iter_mut().zip(weights) {
+            for (sum, weight) in total.iter_mut().zip(&weights[done..done + COUNT]) {
                 *sum += value * weight;
             }
         }
         *sums = total;
+        done += COUNT;
     }
-    for (value, weights) in input.iter().zip(weights.chunks_exact(depth)) {
-        for (sum, weight) in rest.iter_mut().zip(&weights[first_of_rest..]) {
-            *sum += value * weight;
-        }
-    }
+    done
 }
 
 #[derive(Clone, Debug, PartialEq)]
