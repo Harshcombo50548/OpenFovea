@@ -63,11 +63,12 @@ impl Head {
         CAMERA.place(self.eyes(), gap()).unwrap()
     }
 
-    pub fn upright_eye_features(self, target: FromScreenCentre) -> [f32; FEATURES] {
+    pub fn level_eye_features(self, target: FromScreenCentre) -> [f32; FEATURES] {
         let [x, y, z] = subtract(cm_from_camera(target), self.cm_from_camera);
         let [eye_x, eye_y, eye_z] = self.cm_from_camera;
         let (x, z) = turned(x, z, eye_x.atan2(eye_z));
         let (y, z) = turned(y, z, eye_y.atan2(eye_x.hypot(eye_z)));
+        let (x, y) = turned(x, y, -self.tilt_deg.to_radians());
         let (across, down) = (x / z, y / z);
         [
             1.0,
@@ -86,7 +87,7 @@ impl Head {
 
     pub fn look(self, target: FromScreenCentre) -> Look<FEATURES> {
         Look {
-            upright_eye_features: self.upright_eye_features(target),
+            level_eye_features: self.level_eye_features(target),
             weight: 1.0,
             eyes: self.place(),
             target,

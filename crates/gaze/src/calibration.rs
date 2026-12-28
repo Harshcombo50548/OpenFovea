@@ -11,7 +11,7 @@ const FEWEST_TARGETS: usize = 5;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look<const FEATURES: usize> {
-    pub upright_eye_features: [f32; FEATURES],
+    pub level_eye_features: [f32; FEATURES],
     pub weight: f32,
     pub eyes: Place,
     pub target: FromScreenCentre,
@@ -59,7 +59,7 @@ impl<const FEATURES: usize> Calibration<FEATURES> {
             let at_home = screen
                 .after_moving(look.eyes, home, look.target)
                 .ok_or(CalibrationError::LooksAwayFromTheScreen)?;
-            let features = look.upright_eye_features.map(f64::from);
+            let features = look.level_eye_features.map(f64::from);
             let weight = f64::from(look.weight) / mean_weight;
             for (row, feature) in features.iter().enumerate() {
                 let weighted = feature * weight;
@@ -89,13 +89,13 @@ impl<const FEATURES: usize> Calibration<FEATURES> {
 
     pub fn gaze(
         &self,
-        upright_eye_features: &[f32; FEATURES],
+        level_eye_features: &[f32; FEATURES],
         eyes: Place,
     ) -> Option<FromScreenCentre> {
         let sum = |map: &[f64; FEATURES]| {
             let products = map
                 .iter()
-                .zip(upright_eye_features)
+                .zip(level_eye_features)
                 .map(|(m, f)| m * f64::from(*f));
             products.sum::<f64>()
         };
@@ -126,7 +126,7 @@ fn middle_place<const FEATURES: usize>(looks: &[Look<FEATURES>]) -> Option<Place
             .collect();
         *values.select_nth_unstable_by(middle, f64::total_cmp).1
     });
-    Some(Place::at(parts))
+    Some(Place::upright_at(parts))
 }
 
 fn lower_factor<const N: usize>(mut matrix: Vec<[f64; N]>) -> Option<Vec<[f64; N]>> {
@@ -176,7 +176,7 @@ mod tests {
         [(-20.0, 11.0), (4.0, -12.0), (22.0, 3.0), (-9.0, -4.0)]
             .map(|(right_cm, up_cm)| {
                 let target = at(right_cm, up_cm);
-                let gaze = calibration.gaze(&head.upright_eye_features(target), head.place());
+                let gaze = calibration.gaze(&head.level_eye_features(target), head.place());
                 miss_cm(gaze.unwrap(), target)
             })
             .into_iter()
@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn refuses_what_it_cannot_learn_from() {
         let mut broken = HOME.thirteen_dots();
-        broken[3].upright_eye_features[1] = f32::NAN;
+        broken[3].level_eye_features[1] = f32::NAN;
         let refused = Calibration::learn(screen(), &broken);
         assert_eq!(refused, Err(CalibrationError::BadNumbers));
 

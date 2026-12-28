@@ -48,8 +48,10 @@ impl ScreenView {
         let on_screen = [looked_at.right_cm, -looked_at.up_cm, 0.0];
         let target = add(self.centre, self.right_down_behind.direction(on_screen));
         let towards_target = subtract(target, from.cm_from_camera());
-        let as_seen = from.axes_of_a_camera_turned_to_it().measure(towards_target);
-        let sight = to.axes_of_a_camera_turned_to_it().direction(as_seen);
+        let as_seen = from
+            .axes_of_a_camera_that_sees_it_level()
+            .measure(towards_target);
+        let sight = to.axes_of_a_camera_that_sees_it_level().direction(as_seen);
 
         let eye = subtract(to.cm_from_camera(), self.centre);
         let [.., behind] = self.right_down_behind.0;
@@ -79,7 +81,7 @@ mod tests {
         to: Vector,
         looked_at: (f64, f64),
     ) -> Option<(f64, f64)> {
-        let [from, to] = [from, to].map(Place::at);
+        let [from, to] = [from, to].map(Place::upright_at);
         let looked_at = FromScreenCentre {
             right_cm: looked_at.0,
             up_cm: looked_at.1,
