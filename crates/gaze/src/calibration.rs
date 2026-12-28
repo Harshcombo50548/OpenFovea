@@ -212,6 +212,18 @@ mod tests {
     }
 
     #[test]
+    fn only_the_share_of_a_weight_counts() {
+        let looks = a_second_on_each(HOME.thirteen_dots());
+        let mut heavier = looks.clone();
+        for look in &mut heavier {
+            look.weight *= 8.0;
+        }
+        let calibration = Calibration::learn(screen(), &looks);
+        assert!(calibration.is_ok());
+        assert_eq!(calibration, Calibration::learn(screen(), &heavier));
+    }
+
+    #[test]
     fn dots_seen_from_two_places_fit_together() {
         let mut dots = HOME.thirteen_dots();
         dots.extend(CLOSER_AND_TILTED.thirteen_dots());
