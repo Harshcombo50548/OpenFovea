@@ -1,6 +1,6 @@
 use openfovea_core::{EyePair, Point};
 
-use crate::vector::{Axes, Vector, add, cross, scale, unit};
+use crate::vector::{Axes, Vector, cross, dot, scale, subtract, unit};
 
 const IRIS_WIDTH_CM: f64 = 1.17;
 const USUAL_EYE_GAP_CM: f64 = 6.3;
@@ -73,10 +73,10 @@ impl Place {
 
     pub(crate) fn axes_of_a_camera_that_sees_it_level(self) -> Axes {
         let forward = unit(self.cm_from_camera);
-        let untilted_right = unit([forward[2], 0.0, -forward[0]]);
-        let untilted_down = cross(forward, untilted_right);
         let (sin, cos) = self.tilt_rad.sin_cos();
-        let right = add(scale(untilted_right, cos), scale(untilted_down, sin));
+        let along_the_eyes = [cos, sin, 0.0];
+        let towards_them = scale(forward, dot(along_the_eyes, forward));
+        let right = unit(subtract(along_the_eyes, towards_them));
         Axes([right, cross(forward, right), forward])
     }
 }

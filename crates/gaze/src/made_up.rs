@@ -2,7 +2,7 @@ use openfovea_core::{EyePair, FromScreenCentre, Point};
 
 use crate::calibration::Look;
 use crate::place::{Camera, EyeGap, Place};
-use crate::vector::{Vector, subtract};
+use crate::vector::{Vector, cross, dot, subtract, unit};
 use crate::view::{Mounting, ScreenView};
 
 pub const FEATURES: usize = 10;
@@ -64,11 +64,8 @@ impl Head {
     }
 
     pub fn level_eye_features(self, target: FromScreenCentre) -> [f32; FEATURES] {
-        let [x, y, z] = subtract(cm_from_camera(target), self.cm_from_camera);
-        let [eye_x, eye_y, eye_z] = self.cm_from_camera;
-        let (x, z) = turned(x, z, eye_x.atan2(eye_z));
-        let (y, z) = turned(y, z, eye_y.atan2(eye_x.hypot(eye_z)));
-        let (x, y) = turned(x, y, -self.tilt_deg.to_radians());
+        let gaze = subtract(cm_from_camera(target), self.cm_from_camera);
+        let [x, y, z] = self.axes_of_the_level_picture().map(|axis| dot(axis, gaze));
         let (across, down) = (x / z, y / z);
         [
             1.0,
@@ -83,6 +80,16 @@ impl Head {
             down * down * down,
         ]
         .map(|feature| 100.0 * feature as f32)
+    }
+
+    fn axes_of_the_level_picture(self) -> [Vector; 3] {
+        const SMALL_STEP: f64 = 1e-6;
+        let [x, y, z] = self.cm_from_camera;
+        let (sin, cos) = self.tilt_deg.to_radians().sin_cos();
+        let ray_after = |step: f64| unit([x / z + step * cos, y / z + step * sin, 1.0]);
+        let forward = ray_after(0.0);
+        let right = unit(subtract(ray_after(SMALL_STEP), forward));
+        [right, cross(forward, right), forward]
     }
 
     pub fn look(self, target: FromScreenCentre) -> Look<FEATURES> {
@@ -103,11 +110,6 @@ impl Head {
             .map(|target| self.look(target))
             .collect()
     }
-}
-
-fn turned(a: f64, b: f64, angle_rad: f64) -> (f64, f64) {
-    let (sin, cos) = angle_rad.sin_cos();
-    (a * cos - b * sin, a * sin + b * cos)
 }
 
 fn cm_from_camera(target: FromScreenCentre) -> Vector {
