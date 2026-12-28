@@ -1,6 +1,6 @@
 # Roadmap
 
-**Now:** a faster way from the phone to the PC, and a gaze model small enough for the app. A test setup outside this repository follows the eyes with a borrowed model. The app itself does not track anything yet.
+**Now:** a small gaze network of the project's own, which already runs in Rust and still needs more recordings to learn from, and a faster way from the phone to the PC. The app itself does not track anything yet.
 
 ## Goal
 
@@ -74,6 +74,19 @@ The second column is the same model with its [direction followed in space](DECIS
 | New sitting, old calibration | 9.4 deg | 9.1 deg | 10.8 deg |
 
 From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one, not yet a measurement on real eyes.
+
+### The project's own network
+
+Small enough for the app: about 4 ms a picture on one thread, cutting included, against 40 ms for the borrowed one. It first learns from rendered eyes, then from the same person's other sittings. Tested on a sitting it never saw, in two training runs that differ only by chance:
+
+| | Borrowed model | Own network |
+|---|---|---|
+| Head still | 1.03 deg | 1.03 and 1.20 deg |
+| Head moving | 1.25 deg | 1.25 and 1.61 deg |
+| Sitting to the side | 1.99 deg | 2.88 and 3.63 deg |
+| Head still in the dark | 1.36 deg | 1.70 and 1.91 deg |
+
+So it comes close when sitting in the middle and is still behind everywhere else. The targets were at the same places in every sitting. With half of the places kept out of the training, it missed them by 2.04 deg and the others by 1.95, so little of this is learned by heart. No model is picked yet. With it, taking a picture to knowing the gaze should be about 50 ms, again only a sum.
 
 ## Targets
 
