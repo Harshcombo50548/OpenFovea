@@ -35,7 +35,7 @@ impl SteadyPlace {
         }
         self.recent.push(place.cm_from_camera());
         let sum = self.recent.iter().fold([0.0; 3], add);
-        Some(Place::at(scale(sum, 1.0 / self.recent.len() as f64)))
+        Some(place.moved_to(scale(sum, 1.0 / self.recent.len() as f64)))
     }
 }
 
@@ -57,12 +57,12 @@ impl<const FEATURES: usize> Tracker<FEATURES> {
 
     pub fn gaze(
         &mut self,
-        upright_eye_features: &[f32; FEATURES],
+        level_eye_features: &[f32; FEATURES],
         eyes: EyePair,
         taken_at: Duration,
     ) -> Option<FromScreenCentre> {
         let place = self.place.follow(eyes, taken_at)?;
-        let gaze = self.calibration.gaze(upright_eye_features, place)?;
+        let gaze = self.calibration.gaze(level_eye_features, place)?;
         Some(self.calm.settle(gaze, taken_at))
     }
 }
@@ -114,7 +114,7 @@ mod tests {
         let mut taken_at = Duration::ZERO;
         let mut watch = |head: Head, target| {
             taken_at += PICTURE;
-            let gaze = tracker.gaze(&head.upright_eye_features(target), head.eyes(), taken_at);
+            let gaze = tracker.gaze(&head.level_eye_features(target), head.eyes(), taken_at);
             miss_cm(gaze.unwrap(), target)
         };
 
@@ -131,7 +131,7 @@ mod tests {
             tilt_deg: 11.0,
         };
         let gaze = tracker.gaze(
-            &elsewhere.upright_eye_features(first),
+            &elsewhere.level_eye_features(first),
             elsewhere.eyes(),
             taken_at,
         );

@@ -1,6 +1,6 @@
 use openfovea_core::{EyePair, Point};
 
-use crate::vector::{Axes, Vector, cross, unit};
+use crate::vector::{Axes, Vector, add, cross, scale, unit};
 
 const IRIS_WIDTH_CM: f64 = 1.17;
 const USUAL_EYE_GAP_CM: f64 = 6.3;
@@ -27,12 +27,14 @@ impl EyeGap {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     cm_from_camera: Vector,
+    tilt_rad: f64,
 }
 
 impl Camera {
     pub fn place(&self, eyes: EyePair, gap: EyeGap) -> Option<Place> {
         let [left, right] = [eyes.left, eyes.right].map(|eye| [f64::from(eye.x), f64::from(eye.y)]);
-        let eye_gap_px = (right[0] - left[0]).hypot(right[1] - left[1]);
+        let (along_x, along_y) = (right[0] - left[0], right[1] - left[1]);
+        let eye_gap_px = along_x.hypot(along_y);
         let forward = self.focal_px * gap.cm / eye_gap_px;
         let across = |left: f64, right: f64, centre: f32| {
             ((left + right) / 2.0 - f64::from(centre)) / self.focal_px * forward
@@ -43,7 +45,10 @@ impl Camera {
             forward,
         ];
         let is_in_front = forward > 0.0 && cm_from_camera.iter().all(|cm| cm.is_finite());
-        is_in_front.then_some(Place { cm_from_camera })
+        is_in_front.then_some(Place {
+            cm_from_camera,
+            tilt_rad: along_y.atan2(along_x),
+        })
     }
 }
 
@@ -52,13 +57,26 @@ impl Place {
         self.cm_from_camera
     }
 
-    pub(crate) fn at(cm_from_camera: Vector) -> Self {
-        Self { cm_from_camera }
+    pub(crate) fn upright_at(cm_from_camera: Vector) -> Self {
+        Self {
+            cm_from_camera,
+            tilt_rad: 0.0,
+        }
     }
 
-    pub(crate) fn axes_of_a_camera_turned_to_it(self) -> Axes {
+    pub(crate) fn moved_to(self, cm_from_camera: Vector) -> Self {
+        Self {
+            cm_from_camera,
+            ..self
+        }
+    }
+
+    pub(crate) fn axes_of_a_camera_that_sees_it_level(self) -> Axes {
         let forward = unit(self.cm_from_camera);
-        let right = unit([forward[2], 0.0, -forward[0]]);
+        let untilted_right = unit([forward[2], 0.0, -forward[0]]);
+        let untilted_down = cross(forward, untilted_right);
+        let (sin, cos) = self.tilt_rad.sin_cos();
+        let right = add(scale(untilted_right, cos), scale(untilted_down, sin));
         Axes([right, cross(forward, right), forward])
     }
 }
