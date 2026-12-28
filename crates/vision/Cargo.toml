@@ -12,3 +12,4 @@ workspace = true
 
 [dependencies]
 openfovea-core.workspace = true
+zeroize.workspace = true
