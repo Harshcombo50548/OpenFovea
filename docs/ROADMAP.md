@@ -91,7 +91,7 @@ The second column is the same model with its [direction followed in space](DECIS
 | Head still in the dark | 1.78 deg | 1.36 deg | 3.4 deg |
 | New sitting, old calibration | 9.4 deg | 9.1 deg | 10.8 deg |
 
-From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one, not yet a measurement on real eyes.
+From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one. A first run of 24 seconds on real eyes came to 103 ms, so it still has to be found out where the rest goes.
 
 ### The project's own network
 
@@ -105,6 +105,22 @@ Small enough for the app: about 4 ms a picture on one thread, cutting included, 
 | Head still in the dark | 1.36 deg | 1.70 and 1.91 deg |
 
 So it comes close when sitting in the middle and is still behind everywhere else. The targets were at the same places in every sitting. With half of the places kept out of the training, it missed them by 2.04 deg and the others by 1.95, so little of this is learned by heart. No model is picked yet. With it, taking a picture to knowing the gaze should be about 50 ms, again only a sum.
+
+### First test on new recordings
+
+26.12.28, the same person in daylight. Everything was fixed beforehand: both models, their settings and the pass marks. One sitting, every part twice, each with a calibration of its own:
+
+| | Borrowed model | Own network |
+|---|---|---|
+| Head still | 3.86 and 1.57 deg | 2.49 and 0.82 deg |
+| Head moving | 0.68 and 0.75 deg | 1.03 and 0.86 deg |
+| Sitting to the side | 4.67 and 4.37 deg | 4.09 and 2.64 deg |
+| Phone nudged, no new calibration | 1.83 and 2.62 deg | 2.38 and 2.91 deg |
+| Mean of the four | 2.76 and 2.33 deg | 2.50 and 1.81 deg |
+
+- With the head moving both stay under the goal, and the own network is ahead on average. A second sitting has to confirm it before a box is ticked.
+- Most of the error is one shift for the whole recording. Head still, first time: the head was held 12 degrees further up or down than in the calibration. To the side: 17 to 19 cm away from it, about 0.2 degrees for every cm. That is what comes next.
+- Teaching the own network with these recordings as well did not help on an older sitting it never saw (1.82 deg on the dots left out of the calibration, was 1.84).
 
 ## Targets
 
