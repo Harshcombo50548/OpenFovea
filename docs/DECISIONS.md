@@ -14,8 +14,7 @@ What is settled and why, and what still has to be proven. Reopening a settled de
 | Overlay | A separate window. Never inject into, hook or open a game process | Anti-cheat safety |
 | Frames | 8-bit grey. A full frame is used up when the eyes are taken from it | Cameras deliver brightness on its own, and it is a third of the size of RGB. Using the frame up means a face cannot be pieced together from many crops |
 | Eye picture | One level strip across both eyes, with the limits [below](#limits-of-the-eye-strip) | One crop per eye [fails with a small head tilt](research/gaze-science.md#8-limits-of-the-eye-picture), and the best open models expect a strip |
-| Gaze on the screen | The network's numbers give a direction, which is followed in space from where the eyes are now to the screen, and then steadied while the eyes rest. The network sees the eyes level, so the tilt of the head is carried along | Learned with the head still, the error fell from 1.74 to 1.25 deg with the head moving and from 2.87 to 1.99 sitting to the side (one person, one evening, a borrowed network). Carrying the tilt along took the project's own network from 2.02 to 1.82 and from 2.47 to 2.17 on the same recordings. Turning the eyes back upright instead suited the borrowed network better, 1.53 against 1.74 deg on left-out dots. The own network was only taught with level eyes, so that is not tested for it |
-| Running the eye network | Written out by hand in `crates/vision`, about 290 lines, instead of a runtime library | Gives PyTorch's numbers to 2e-6 and takes about 3 ms a picture on one thread, against 4 ms with [tract](research/stack.md#2-inference), which would bring over 100 packages. The cost: a network with other kinds of layers needs new code here |
+| Running the eye network | Written out by hand in `crates/vision`, about 290 lines, instead of a runtime library | Gives PyTorch's numbers to 2e-6 and takes about 3 ms a picture on one thread of a Ryzen 5 5600X, against 4 ms with [tract](research/stack.md#2-inference), which would bring over 100 packages. The cost: a network with other kinds of layers needs new code here |
 | Parts | Capture, vision, gaze and overlay never use each other, only the app puts them together. The benchmark may use the overlay to show its targets. Types they share live in `crates/core`, and `deny.toml` enforces it | Each part can be tested and replaced on its own |
 | First camera | A phone over USB, used as a plain camera. Webcams follow once there is a good version | It is the camera at hand, and it shows more detail. The cost: results with a phone say nothing about webcams, so none are claimed for webcams until one is tested |
 | Model weights | Only weights that allow commercial use. If the training data is non-commercial, its owner has to be the maker of the weights and confirm commercial use in writing | Anything else would undo the project's licence |
@@ -29,9 +28,10 @@ These guide the work until a measurement says otherwise.
 
 | Assumption | What would reverse it |
 |---|---|
-| A neural network plus 3D geometry beats either one alone | Plain regression on the same network is as good with head movement |
+| A neural network plus 3D geometry beats either one alone. The network's numbers give a direction, which is followed in space from where the eyes are now to the screen. The network sees the eyes level, so the tilt of the head is carried along. [Better on both days so far](ROADMAP.md#what-each-step-adds), with one person | Plain regression on the same network is as good with head movement, over at least five sessions |
+| The gaze should be steadied while the eyes rest. [Lowers the error in most checks so far](ROADMAP.md#what-each-step-adds) | It trails a moving target by more than it steadies a resting one |
 | An existing open model is good enough to start from | None gets under 3 degrees with the head still |
-| The CPU is fast enough | Finding the eyes and the gaze takes over 5 ms a frame. The existing models [do](research/stack.md#2-inference), so this now needs a smaller model |
+| The CPU is fast enough | Finding the eyes and the gaze takes over 5 ms a frame. The own eye network needs about 4 ms with cutting. Finding the eyes still takes [9.7 ms](research/stack.md#2-inference) with borrowed models, so that needs a smaller one too |
 | Grey pictures are enough | A colour model wins on the same recordings |
 | More pixels across the iris give more accuracy | A model trained on a larger strip gains nothing |
 
