@@ -38,7 +38,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [x] Second gaze model measured on the same recordings
 - [ ] Five sessions on different days, two of them kept aside for the final check
 - [ ] One model picked
-- [ ] Own eye network: at most 0.2 degrees behind the borrowed one, in two new sittings
+- [x] Own eye network: at most 0.2 degrees behind the borrowed one, in two new sittings
 
 ### Stage 2: First preview
 
@@ -147,6 +147,29 @@ So it comes close when sitting in the middle and is still behind everywhere else
 - With the head moving both stay under the goal, and the own network is ahead on average. A second sitting has to confirm it before a box is ticked.
 - Most of the error is one shift for the whole recording. Head still, first time: the head was held 12 degrees further up or down than in the calibration. To the side: 17 to 19 cm away from it, about 0.2 degrees for every cm. That is what comes next.
 - Teaching the own network with these recordings as well did not help on an older sitting it never saw (1.82 deg on the dots left out of the calibration, was 1.84).
+
+### More new sittings
+
+The same person and day, the same two models. Each sitting has a calibration of its own and one take of each part:
+
+| | Borrowed model | Own network |
+|---|---|---|
+| Second sitting, head moving | 2.01 deg | 1.19 deg |
+| Third sitting, head still | 1.37 deg | 1.40 deg |
+| Fourth sitting, head still | 1.57 deg | 1.51 deg |
+
+With the first sitting above, the own network is never more than 0.2 degrees behind on average, so that box is ticked. Following a slowly moving dot it is 0.19 degrees behind on average over four takes (1.56 against 1.37), following a fast one 0.07 over five (1.58 against 1.51). Other people and other days are still missing.
+
+### Calibrating with a moving dot
+
+Until now the calibration learned from resting dots only. A dot that moves over the whole screen gives a known target in every picture. Each such picture counts a third of a resting one, and the eye is taken to be 50 ms behind the dot. Own network, last three sittings:
+
+| | Resting dots | Resting and moving |
+|---|---|---|
+| Checks, three takes | 1.35 deg | 1.23 deg |
+| Following a fast dot, four takes | 1.62 deg | 1.29 deg |
+
+No take got more than 0.15 degrees worse. The moving dot alone, 21 to 23 seconds of it, gave 1.59 degrees on the same checks.
 
 ## Targets
 
