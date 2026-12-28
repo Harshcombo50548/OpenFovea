@@ -1,4 +1,10 @@
 use std::fmt;
+use std::panic::{catch_unwind, resume_unwind};
+use std::sync::Arc;
+use std::sync::mpsc::{RecvError, Sender, channel};
+use std::thread;
+
+use zeroize::Zeroizing;
 
 use crate::eye_pictures::EyePictures;
 use crate::layers::{EyeLayers, Linear, remove_negatives};
@@ -55,9 +61,15 @@ impl<'a> Weights<'a> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+struct SecondEye {
+    picture: Zeroizing<Vec<f32>>,
+    answer: Sender<thread::Result<Vec<f32>>>,
+}
+
+#[derive(Clone, Debug)]
 pub struct EyeNetwork {
-    eye: EyeLayers,
+    eye: Arc<EyeLayers>,
+    helper: Sender<SecondEye>,
     both: [Linear; 3],
 }
 
@@ -66,31 +78,38 @@ impl EyeNetwork {
 
     pub fn from_weights(bytes: &[u8]) -> Result<Self, WeightsError> {
         let mut from = Weights::new(bytes);
-        let network = Self {
-            eye: EyeLayers::read(
-                &mut from,
-                24,
-                &[(2, 24), (2, 48), (2, 96), (1, 96)],
-                32,
-                NUMBERS_PER_EYE,
-            )?,
-            both: [
-                Linear::read(&mut from, 2 * NUMBERS_PER_EYE + 8, 128)?,
-                Linear::read(&mut from, 128, 128)?,
-                Linear::read(&mut from, 128, Self::NUMBERS)?,
-            ],
-        };
+        let eye = Arc::new(EyeLayers::read(
+            &mut from,
+            24,
+            &[(2, 24), (2, 48), (2, 96), (1, 96)],
+            32,
+            NUMBERS_PER_EYE,
+        )?);
+        let both = [
+            Linear::read(&mut from, 2 * NUMBERS_PER_EYE + 8, 128)?,
+            Linear::read(&mut from, 128, 128)?,
+            Linear::read(&mut from, 128, Self::NUMBERS)?,
+        ];
         from.end()?;
-        Ok(network)
+        let helper = start_helper(Arc::clone(&eye));
+        Ok(Self { eye, helper, both })
     }
 
     pub fn numbers(&self, pictures: &EyePictures) -> [f32; Self::NUMBERS] {
-        let mut values: Vec<f32> = pictures
-            .eyes
-            .iter()
-            .flat_map(|eye| self.eye.run(eye))
-            .chain(pictures.corners.map(|corner| corner * CORNER_SCALE))
-            .collect();
+        let [first, second] = &*pictures.eyes;
+        let (answer, answered) = channel();
+        let sent = self.helper.send(SecondEye {
+            picture: Zeroizing::new(second.clone()),
+            answer,
+        });
+        let mut values = self.eye.run(first);
+        let second = sent.map_err(|_| RecvError).and_then(|()| answered.recv());
+        match second {
+            Ok(Ok(second)) => values.extend(second),
+            Ok(Err(panic)) => resume_unwind(panic),
+            Err(helper_is_gone) => resume_unwind(Box::new(helper_is_gone)),
+        }
+        values.extend(pictures.corners.map(|corner| corner * CORNER_SCALE));
         let [first, second, last] = &self.both;
         for layer in [first, second] {
             values = layer.run(&values);
@@ -104,9 +123,22 @@ impl EyeNetwork {
     }
 }
 
+fn start_helper(eye: Arc<EyeLayers>) -> Sender<SecondEye> {
+    let (helper, asked) = channel();
+    thread::spawn(move || {
+        for SecondEye { picture, answer } in asked {
+            let _asker_may_be_gone = answer.send(catch_unwind(|| eye.run(&picture)));
+        }
+    });
+    helper
+}
+
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::eye_pictures::PIXELS;
     use crate::made_up;
 
     const COUNT: usize = 515_624;
@@ -128,15 +160,52 @@ mod tests {
         let mut bytes = made_up::weights(COUNT);
         bytes.extend([0; 4]);
         let too_long = EyeNetwork::from_weights(&bytes);
-        assert_eq!(too_long, Err(WeightsError::WrongLength));
+        assert_eq!(too_long.err(), Some(WeightsError::WrongLength));
 
         bytes.truncate(4 * COUNT - 1);
         let too_short = EyeNetwork::from_weights(&bytes);
-        assert_eq!(too_short, Err(WeightsError::WrongLength));
+        assert_eq!(too_short.err(), Some(WeightsError::WrongLength));
 
         let mut broken = made_up::weights(COUNT);
         broken[400..404].copy_from_slice(&f32::NAN.to_le_bytes());
         let not_finite = EyeNetwork::from_weights(&broken);
-        assert_eq!(not_finite, Err(WeightsError::NotFinite));
+        assert_eq!(not_finite.err(), Some(WeightsError::NotFinite));
+    }
+
+    #[test]
+    fn a_panic_over_either_eye_reaches_the_caller_and_the_next_picture_is_right_again() {
+        let network = EyeNetwork::from_weights(&made_up::weights(COUNT)).unwrap();
+        let expected = network.numbers(&made_up::pictures());
+        for broken in [0, 1] {
+            let mut pictures = made_up::pictures();
+            pictures.eyes[broken].truncate(PIXELS / 2);
+            let panic = catch_unwind(|| network.numbers(&pictures)).unwrap_err();
+            let message = panic.downcast_ref::<String>().unwrap();
+            assert!(message.contains("out of range"), "{message}");
+            assert_eq!(network.numbers(&made_up::pictures()), expected);
+        }
+    }
+
+    #[test]
+    fn a_helper_that_is_gone_gives_a_panic_and_no_numbers() {
+        let mut network = EyeNetwork::from_weights(&made_up::weights(COUNT)).unwrap();
+        network.helper = channel().0;
+        let panic = catch_unwind(|| network.numbers(&made_up::pictures())).unwrap_err();
+        assert!(panic.is::<RecvError>());
+    }
+
+    #[test]
+    fn the_helper_ends_with_the_last_copy_of_the_network() {
+        let network = EyeNetwork::from_weights(&made_up::weights(COUNT)).unwrap();
+        let copy = network.clone();
+        let layers = Arc::downgrade(&network.eye);
+        drop(network);
+        copy.numbers(&made_up::pictures());
+        drop(copy);
+        let ended = (0..1000).any(|_| {
+            thread::sleep(Duration::from_millis(5));
+            layers.strong_count() == 0
+        });
+        assert!(ended);
     }
 }
