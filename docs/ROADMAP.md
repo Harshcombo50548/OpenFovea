@@ -43,10 +43,10 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 ### Stage 2: First preview
 
 - [x] Privacy limits for the eye picture
-- [ ] Eye picture on the PC: at most 40 ms after it was taken, 60 times a second
-- [ ] Gaze model in Rust: same numbers as the original, at most 10 ms a picture
+- [ ] Eye picture on the PC: at most 30 ms after it was taken, 60 times a second
+- [ ] Gaze model in Rust: same numbers as the original, at most 5 ms a picture
 - [ ] Own finder for the eye corners: keeps the eyes while the head moves, at most 3 ms a picture
-- [ ] Taken to gaze known: at most 60 ms
+- [ ] Taken to gaze known: at most 40 ms
 - [ ] Calibration in under a minute
 - [ ] Gaze overlay on top of windowed games
 - [ ] App with a window: pick the camera, calibrate, turn the overlay on and off
@@ -58,6 +58,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [ ] Head still in the dark: at most 1.5 degrees
 - [ ] Head moving: at most 1.3 degrees
 - [ ] Sitting to the side: at most 1.5 degrees
+- [ ] At the very edge of the screen: at most 1.5 degrees
 - [ ] New sitting without a new calibration: at most 3.0 degrees
 - [ ] Camera moved, then five dots: at most 2.0 degrees
 - [ ] Eyes lost in at most 2% of the pictures
@@ -74,8 +75,15 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 
 - [ ] Measured with five people
 - [ ] App 1.0: installed, set up and in use without help
+- [ ] Version 1.0, taken to gaze known: at most 25 ms, with a camera that gives 120 pictures a second
+- [ ] Version 1.0, head still: at most 0.5 degrees
+- [ ] Version 1.0, head moving: at most 0.7 degrees
+- [ ] Version 1.0, sitting to the side: at most 0.8 degrees
+- [ ] Version 1.0, new sitting without a new calibration: at most 1.5 degrees
 
-All errors are medians, measured [this way](BENCHMARK.md).
+All errors are medians, measured [this way](BENCHMARK.md). The goals are targets, not promises. They were tightened on 26.12.28, before any of them was reached.
+
+The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 4 for the project's own gaze network, which takes that long already. The first two still have to be shown.
 
 ### First measurements
 
@@ -91,7 +99,7 @@ The second column is the same model with its [direction followed in space](DECIS
 | Head still in the dark | 1.78 deg | 1.36 deg | 3.4 deg |
 | New sitting, old calibration | 9.4 deg | 9.1 deg | 10.8 deg |
 
-From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one. A first run of 24 seconds on real eyes came to 103 ms, so it still has to be found out where the rest goes.
+From taking a picture to knowing the gaze: 131 ms on average. With a [faster link](research/stack.md#4-phone-as-a-camera) and the network in another runtime it should be about 63 ms. That is a sum of parts measured one by one. On real eyes it was 103 ms in a first run of 24 seconds, then 80 ms over one minute and 88 ms over five: 40 for the picture to reach the PC, 16 for finding the eyes and 31 for the borrowed gaze model.
 
 ### What each step adds
 
