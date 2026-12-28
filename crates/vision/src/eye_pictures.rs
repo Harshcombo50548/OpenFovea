@@ -193,68 +193,7 @@ mod tests {
     use zeroize::ZeroizeOnDrop;
 
     use super::*;
-
-    const WIDTH: u32 = 700;
-    const HEIGHT: u32 = 600;
-
-    #[derive(Clone, Copy)]
-    struct Face {
-        middle: Point,
-        eye_distance_px: f32,
-        tilt_deg: f32,
-        light_from_left: f32,
-    }
-
-    const FACE: Face = Face {
-        middle: Point { x: 340.0, y: 290.0 },
-        eye_distance_px: 200.0,
-        tilt_deg: 0.0,
-        light_from_left: 0.0,
-    };
-
-    impl Face {
-        fn point(&self, across: f32, down: f32) -> Point {
-            let (sin, cos) = self.tilt_deg.to_radians().sin_cos();
-            Point {
-                x: self.middle.x + (across * cos - down * sin) * self.eye_distance_px,
-                y: self.middle.y + (across * sin + down * cos) * self.eye_distance_px,
-            }
-        }
-
-        fn corners(&self) -> EyeCorners {
-            let on_eye_line = [(-0.7, 0.02), (-0.3, -0.02), (0.3, -0.02), (0.7, 0.02)];
-            EyeCorners {
-                from_left_to_right: on_eye_line.map(|(across, down)| self.point(across, down)),
-            }
-        }
-
-        fn brightness(&self, x: f32, y: f32) -> f32 {
-            let (x, y) = (x - self.middle.x, y - self.middle.y);
-            let (sin, cos) = self.tilt_deg.to_radians().sin_cos();
-            let across = (x * cos + y * sin) / self.eye_distance_px;
-            let down = (y * cos - x * sin) / self.eye_distance_px;
-            let from_eye = across.abs() - 0.5;
-            let spot = |at: (f32, f32), size: f32| {
-                let squares = (from_eye - at.0).powi(2) + (down - at.1).powi(2);
-                (-squares / (2.0 * size * size)).exp()
-            };
-            let skin_and_eye =
-                150.0 - 110.0 * spot((0.05, 0.01), 0.06) + 60.0 * spot((-0.12, 0.0), 0.05);
-            skin_and_eye * (self.light_from_left * across).exp()
-        }
-
-        fn frame(&self) -> FullFrame {
-            let pixels = (0..HEIGHT)
-                .flat_map(|y| (0..WIDTH).map(move |x| (x as f32 + 0.5, y as f32 + 0.5)))
-                .map(|(x, y)| self.brightness(x, y) as u8)
-                .collect();
-            FullFrame::new(pixels, WIDTH, HEIGHT, Duration::ZERO).unwrap()
-        }
-
-        fn pictures(&self) -> EyePictures {
-            EyePictures::cut(self.frame(), self.corners()).unwrap()
-        }
-    }
+    use crate::made_up::{FACE, Face, HEIGHT, WIDTH};
 
     fn furthest_apart(a: &[f32], b: &[f32]) -> f32 {
         let apart = a.iter().zip(b).map(|(a, b)| (a - b).abs());
