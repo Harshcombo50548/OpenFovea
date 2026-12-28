@@ -22,6 +22,17 @@ impl EyeCorners {
             right: middle(c, d),
         }
     }
+
+    pub(crate) fn strip_area(&self) -> StripArea {
+        let EyePair { left, right } = self.eyes();
+        let eye_distance = (right.x - left.x).hypot(right.y - left.y);
+        let step = eye_distance / PIXELS_PER_EYE_DISTANCE;
+        StripArea {
+            centre: middle(left, right),
+            width: (eye_distance + COLUMNS as f32 * step).ceil() as u32,
+            height: (ROWS as f32 * step).ceil() as u32,
+        }
+    }
 }
 
 pub struct EyePictures {
@@ -33,20 +44,15 @@ openfovea_core::must_not_implement!(EyePictures: Clone, std::fmt::Debug, std::fm
 
 impl EyePictures {
     pub fn cut(frame: FullFrame, corners: EyeCorners) -> Result<Self, StripError> {
+        let strip = frame.into_eye_strip(corners.eyes(), corners.strip_area())?;
+        Self::from_strip(&strip, corners)
+    }
+
+    pub(crate) fn from_strip(strip: &EyeStrip, corners: EyeCorners) -> Result<Self, StripError> {
         let eyes = corners.eyes();
         let centre = middle(eyes.left, eyes.right);
         let across = [eyes.right.x - eyes.left.x, eyes.right.y - eyes.left.y];
         let eye_distance = across[0].hypot(across[1]);
-        let step = eye_distance / PIXELS_PER_EYE_DISTANCE;
-        let strip = frame.into_eye_strip(
-            eyes,
-            StripArea {
-                centre,
-                width: (eye_distance + COLUMNS as f32 * step).ceil() as u32,
-                height: (ROWS as f32 * step).ceil() as u32,
-            },
-        )?;
-
         let level = across.map(|part| part / (eye_distance * eye_distance));
         let mut on_eye_line = [0.0; 8];
         for (pair, corner) in on_eye_line
@@ -61,8 +67,8 @@ impl EyePictures {
             return Err(StripError::BadEyes);
         }
         let shrunk = Shrunk {
-            strip: &strip,
-            step,
+            strip,
+            step: eye_distance / PIXELS_PER_EYE_DISTANCE,
         };
         Ok(Self {
             eyes: Zeroizing::new([
