@@ -18,12 +18,14 @@ Each stage ends with a measured result, and the pass mark is written down before
 | 1. Benchmark | [Error measurement](BENCHMARK.md) and a comparison of existing gaze models on the same recordings | One model is picked, with a median error under 3 degrees and the head still |
 | 2. First preview | Camera capture from a phone over USB, the picked model in Rust, one-minute calibration, gaze overlay | Someone else can run it, and its measured error is in the README |
 | 3. Stays accurate | Calibration with head movement, a camera that can stand anywhere, recovery after a bump, small corrections while in use | It beats every tracker from stage 1 with free head movement, and recovers from a bump within 2 seconds |
-| 4. More cameras | Other places for the phone, such as on top of the screen, then 1080p webcams | The error is measured for each of them, with the same person and screen |
-| 5. Every setup | 720p webcams, difficult light, glasses, several monitors, slower PCs | Results from at least five people, then a stable release |
+| 4. Any camera | Other places for the phone, such as on top of the screen, then 1080p webcams, and settings the app finds by itself | The error is measured for each of them, with the same person and screen |
+| 5. Every setup | 720p webcams, difficult light, glasses, several monitors, slower PCs | Results from at least five people, then version 1.0 |
 
-## Checkpoints to the first version
+## Checkpoints
 
-Stage 2 ends with a preview. The first version, v0.1, is out when every box below is ticked. Stage 3 goes on after that with recovery from a bump.
+Stage 2 ends with a preview. The first version, v0.1, is out when every box of stages 1 to 3 is ticked. Stage 3 goes on after that with recovery from a bump. Stages 4 and 5 lead to version 1.0.
+
+Every step between the camera and the overlay ends up as the project's own code or network, as long as that makes it faster or more accurate. Something borrowed may stay where an own version would save less than 2 ms.
 
 A box is ticked by a merged change or by a measurement on new recordings, and its pass mark is not moved to make it fit.
 
@@ -36,15 +38,18 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [x] Second gaze model measured on the same recordings
 - [ ] Five sessions on different days, two of them kept aside for the final check
 - [ ] One model picked
+- [ ] Own eye network: at most 0.2 degrees behind the borrowed one, in two new sittings
 
 ### Stage 2: First preview
 
 - [x] Privacy limits for the eye picture
 - [ ] Eye picture on the PC: at most 40 ms after it was taken, 60 times a second
 - [ ] Gaze model in Rust: same numbers as the original, at most 10 ms a picture
+- [ ] Own finder for the eye corners: keeps the eyes while the head moves, at most 3 ms a picture
 - [ ] Taken to gaze known: at most 60 ms
 - [ ] Calibration in under a minute
 - [ ] Gaze overlay on top of windowed games
+- [ ] App with a window: pick the camera, calibrate, turn the overlay on and off
 - [ ] Installer, and a release someone else has run
 
 ### Stage 3: Stays accurate
@@ -56,6 +61,19 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [ ] New sitting without a new calibration: at most 3.0 degrees
 - [ ] Camera moved, then five dots: at most 2.0 degrees
 - [ ] Eyes lost in at most 2% of the pictures
+- [ ] Following a moving dot: measured error and delay, with a goal set after the first five recordings
+
+### Stage 4: Any camera
+
+- [ ] The app works out the settings of a camera by itself: picture size, speed, zoom and exposure
+- [ ] Phone below, on top of and beside the screen, with the error measured for each place
+- [ ] Three phones and three webcams tested, with the results in a list others can add to
+- [ ] Settings that worked for a camera ship with the app, so nobody has to find them twice
+
+### Stage 5: Every setup
+
+- [ ] Measured with five people
+- [ ] App 1.0: installed, set up and in use without help
 
 All errors are medians, measured [this way](BENCHMARK.md).
 
