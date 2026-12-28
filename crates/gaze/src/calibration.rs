@@ -49,6 +49,9 @@ impl<const FEATURES: usize> Calibration<FEATURES> {
         let home = middle_place(looks)
             .filter(|_| has_enough_targets(looks))
             .ok_or(CalibrationError::TooFewTargets)?;
+        if looks.iter().any(|look| look.weight < 0.0) {
+            return Err(CalibrationError::BadNumbers);
+        }
         let mean_weight =
             looks.iter().map(|look| f64::from(look.weight)).sum::<f64>() / looks.len() as f64;
 
@@ -171,6 +174,10 @@ mod tests {
         cm_from_camera: [4.0, 3.0, 56.0],
         tilt_deg: -14.0,
     };
+    const FAR_FROM_THE_MIDDLE_BOTH_WAYS: Head = Head {
+        cm_from_camera: [-15.0, 14.5, 57.4],
+        tilt_deg: 12.0,
+    };
 
     fn worst_miss_cm(calibration: &Calibration<FEATURES>, head: Head) -> f64 {
         [(-20.0, 11.0), (4.0, -12.0), (22.0, 3.0), (-9.0, -4.0)]
@@ -186,7 +193,12 @@ mod tests {
     #[test]
     fn thirteen_dots_with_the_head_still_also_work_from_other_places() {
         let calibration = Calibration::learn(screen(), &HOME.thirteen_dots()).unwrap();
-        for head in [HOME, ELEVEN_CM_ASIDE, CLOSER_AND_TILTED] {
+        for head in [
+            HOME,
+            ELEVEN_CM_ASIDE,
+            CLOSER_AND_TILTED,
+            FAR_FROM_THE_MIDDLE_BOTH_WAYS,
+        ] {
             let miss = worst_miss_cm(&calibration, head);
             assert!(miss < 0.3, "{miss} cm from {head:?}");
         }
@@ -239,6 +251,11 @@ mod tests {
         let mut broken = HOME.thirteen_dots();
         broken[3].level_eye_features[1] = f32::NAN;
         let refused = Calibration::learn(screen(), &broken);
+        assert_eq!(refused, Err(CalibrationError::BadNumbers));
+
+        let mut below_zero = HOME.thirteen_dots();
+        below_zero[3].weight = -0.5;
+        let refused = Calibration::learn(screen(), &below_zero);
         assert_eq!(refused, Err(CalibrationError::BadNumbers));
 
         let beside_the_camera = Head {
