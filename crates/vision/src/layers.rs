@@ -81,6 +81,16 @@ impl Linear {
         })
     }
 
+    pub fn with_the_depths_of_a_place_together(self, depth: usize) -> Self {
+        let by_depth: Vec<&[f32]> = self.weights.chunks_exact(self.bias.len()).collect();
+        let places = by_depth.len() / depth;
+        let weights = (0..places)
+            .flat_map(|place| by_depth[place..].iter().step_by(places))
+            .flat_map(|weights| weights.iter().copied())
+            .collect();
+        Self { weights, ..self }
+    }
+
     pub fn run(&self, input: &[f32]) -> Vec<f32> {
         let mut sums = self.bias.clone();
         add_weighted(&mut sums, input, &self.weights);
