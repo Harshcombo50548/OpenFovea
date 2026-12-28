@@ -6,7 +6,7 @@ use openfovea_core::FromScreenCentre;
 use crate::place::Place;
 use crate::view::ScreenView;
 
-const PULL_TOWARDS_THE_CENTRE: f64 = 1.0;
+const PULL_TOWARDS_THE_CENTRE: f64 = 30.0;
 const FEWEST_TARGETS: usize = 5;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -166,6 +166,7 @@ mod tests {
     use super::*;
     use crate::made_up::{FEATURES, HOME, Head, at, miss_cm, screen};
 
+    const PICTURES_A_SECOND: usize = 30;
     const ELEVEN_CM_ASIDE: Head = Head {
         cm_from_camera: [-14.0, 0.0, 62.0],
         tilt_deg: 0.0,
@@ -178,6 +179,11 @@ mod tests {
         cm_from_camera: [-15.0, 14.5, 57.4],
         tilt_deg: 12.0,
     };
+
+    fn a_second_on_each(dots: Vec<Look<FEATURES>>) -> Vec<Look<FEATURES>> {
+        let pictures = dots.len() * PICTURES_A_SECOND;
+        dots.into_iter().cycle().take(pictures).collect()
+    }
 
     fn worst_miss_cm(calibration: &Calibration<FEATURES>, head: Head) -> f64 {
         [(-20.0, 11.0), (4.0, -12.0), (22.0, 3.0), (-9.0, -4.0)]
@@ -192,7 +198,8 @@ mod tests {
 
     #[test]
     fn thirteen_dots_with_the_head_still_also_work_from_other_places() {
-        let calibration = Calibration::learn(screen(), &HOME.thirteen_dots()).unwrap();
+        let looks = a_second_on_each(HOME.thirteen_dots());
+        let calibration = Calibration::learn(screen(), &looks).unwrap();
         for head in [
             HOME,
             ELEVEN_CM_ASIDE,
@@ -206,9 +213,9 @@ mod tests {
 
     #[test]
     fn dots_seen_from_two_places_fit_together() {
-        let mut looks = HOME.thirteen_dots();
-        looks.extend(CLOSER_AND_TILTED.thirteen_dots());
-        let calibration = Calibration::learn(screen(), &looks).unwrap();
+        let mut dots = HOME.thirteen_dots();
+        dots.extend(CLOSER_AND_TILTED.thirteen_dots());
+        let calibration = Calibration::learn(screen(), &a_second_on_each(dots)).unwrap();
         for head in [HOME, ELEVEN_CM_ASIDE, CLOSER_AND_TILTED] {
             let miss = worst_miss_cm(&calibration, head);
             assert!(miss < 0.3, "{miss} cm from {head:?}");
