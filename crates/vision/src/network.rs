@@ -78,7 +78,8 @@ impl EyeNetwork {
                 Block::read(&mut from, 1, 4 * DEPTH, 4 * DEPTH)?,
             ],
             squeeze: Convolution::read(&mut from, 1, 1, 4 * DEPTH, SQUEEZED_DEPTH)?,
-            eye: Linear::read(&mut from, VALUES_AFTER_BLOCKS, NUMBERS_PER_EYE)?,
+            eye: Linear::read(&mut from, VALUES_AFTER_BLOCKS, NUMBERS_PER_EYE)?
+                .with_the_depths_of_a_place_together(SQUEEZED_DEPTH),
             both: [
                 Linear::read(&mut from, 2 * NUMBERS_PER_EYE + 8, 128)?,
                 Linear::read(&mut from, 128, 128)?,
@@ -120,11 +121,7 @@ impl EyeNetwork {
         }
         let mut squeezed = self.squeeze.run(&map);
         remove_negatives(&mut squeezed.values);
-        let by_depth: Vec<f32> = (0..SQUEEZED_DEPTH)
-            .flat_map(|depth| squeezed.values[depth..].iter().step_by(SQUEEZED_DEPTH))
-            .copied()
-            .collect();
-        let mut numbers = self.eye.run(&by_depth);
+        let mut numbers = self.eye.run(&squeezed.values);
         remove_negatives(&mut numbers);
         numbers
     }

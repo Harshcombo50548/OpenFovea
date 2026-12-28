@@ -128,6 +128,7 @@ pub struct FullFrame {
     captured_at: Duration,
 }
 
+#[macro_export]
 macro_rules! must_not_implement {
     ($type:ty: $($forbidden:path),+) => {
         $(const _: fn() = || {

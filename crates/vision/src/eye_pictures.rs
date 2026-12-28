@@ -29,6 +29,8 @@ pub struct EyePictures {
     pub(crate) corners: [f32; 8],
 }
 
+openfovea_core::must_not_implement!(EyePictures: Clone, std::fmt::Debug, std::fmt::Display);
+
 impl EyePictures {
     pub fn cut(frame: FullFrame, corners: EyeCorners) -> Result<Self, StripError> {
         let eyes = corners.eyes();
@@ -187,6 +189,8 @@ fn means(
 mod tests {
     use std::time::Duration;
 
+    use zeroize::ZeroizeOnDrop;
+
     use super::*;
 
     const WIDTH: u32 = 700;
@@ -263,6 +267,12 @@ mod tests {
             assert!(apart < limit, "{apart}");
         }
         assert!(furthest_apart(&expected.corners, &got.corners) < 1e-4);
+    }
+
+    #[test]
+    fn eye_pictures_are_wiped() {
+        fn is_wiped(_: &impl ZeroizeOnDrop) {}
+        is_wiped(&FACE.pictures().eyes);
     }
 
     #[test]
