@@ -1,20 +1,67 @@
+use std::array;
+
 use openfovea_core::Wiped;
 
 use crate::network::{Weights, WeightsError};
 
-const SUMS_AT_ONCE: usize = 24;
+const MOST_SUMS_AT_ONCE: usize = 16;
+const FEWEST_SUMS_AT_ONCE: usize = 8;
+const PLACES_AT_ONCE: usize = if cfg!(target_feature = "avx") { 4 } else { 2 };
+const EDGE: usize = 1;
 
 pub struct Map {
-    pub rows: usize,
-    pub columns: usize,
-    pub values: Wiped<f32>,
+    rows: usize,
+    columns: usize,
+    depth: usize,
+    with_edge_of_zeros: Wiped<f32>,
+}
+
+impl Map {
+    fn zeros(rows: usize, columns: usize, depth: usize) -> Self {
+        let places = (rows + 2 * EDGE) * (columns + 2 * EDGE);
+        Self {
+            rows,
+            columns,
+            depth,
+            with_edge_of_zeros: Wiped::new(vec![0.0; places * depth]),
+        }
+    }
+
+    pub fn new(rows: usize, columns: usize, depth: usize, values: &[f32]) -> Self {
+        let mut map = Self::zeros(rows, columns, depth);
+        let width = columns * depth;
+        for row in 0..rows {
+            let values = &values[row * width..][..width];
+            map.row_mut(row).copy_from_slice(values);
+        }
+        map
+    }
+
+    pub fn values(&self) -> Wiped<f32> {
+        let rows = (0..self.rows).map(|row| self.near(row + EDGE, EDGE, self.columns));
+        Wiped::new(rows.collect::<Vec<_>>().concat())
+    }
+
+    fn row_mut(&mut self, row: usize) -> &mut [f32] {
+        let first = (row + EDGE) * (self.columns + 2 * EDGE) + EDGE;
+        &mut self.with_edge_of_zeros[first * self.depth..][..self.columns * self.depth]
+    }
+
+    fn near(&self, row_from_edge: usize, column_from_edge: usize, columns: usize) -> &[f32] {
+        let first = row_from_edge * (self.columns + 2 * EDGE) + column_from_edge;
+        &self.with_edge_of_zeros[first * self.depth..][..columns * self.depth]
+    }
+
+    pub fn remove_negatives(&mut self) {
+        remove_negatives(&mut self.with_edge_of_zeros);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Convolution {
     size: usize,
     step: usize,
-    depth_in: usize,
+    inputs: usize,
     depth: usize,
     weights: Vec<f32>,
     bias: Vec<f32>,
@@ -28,94 +75,151 @@ impl Convolution {
         depth_in: usize,
         depth: usize,
     ) -> Result<Self, WeightsError> {
-        Ok(Self {
+        let by_input = from.take(size * size * depth_in * depth)?;
+        Ok(Self::new(size, step, &by_input, from.take(depth)?))
+    }
+
+    fn new(size: usize, step: usize, by_input: &[f32], mut bias: Vec<f32>) -> Self {
+        let depth = bias.len();
+        let inputs = by_input.len() / depth;
+        bias.resize(depth.next_multiple_of(FEWEST_SUMS_AT_ONCE), 0.0);
+        let mut weights = Vec::with_capacity(inputs * bias.len());
+        let mut first = 0;
+        while first < bias.len() {
+            let end = first + sums_at_once(bias.len() - first);
+            for weights_of_input in by_input.chunks_exact(depth) {
+                let used = &weights_of_input[first..end.min(depth)];
+                weights.extend(used);
+                weights.extend((first + used.len()..end).map(|_| 0.0));
+            }
+            first = end;
+        }
+        Self {
             size,
             step,
-            depth_in,
+            inputs,
             depth,
-            weights: from.take(size * size * depth_in * depth)?,
-            bias: from.take(depth)?,
-        })
+            weights,
+            bias,
+        }
     }
 
     pub fn run(&self, input: &Map) -> Map {
-        let (rows, columns) = (
+        let mut map = Map::zeros(
             input.rows.div_ceil(self.step),
             input.columns.div_ceil(self.step),
+            self.depth,
         );
-        let mut values = Wiped::new(self.bias.repeat(rows * columns));
-        let near = |place: usize, offset: usize, count: usize| {
-            let near = (place * self.step + offset).checked_sub(self.size / 2);
-            near.filter(|near| *near < count)
-        };
-        let kernel = self.weights.chunks_exact(self.depth_in * self.depth);
-        for (place, weights) in kernel.enumerate() {
-            for (index, sums) in values.chunks_exact_mut(self.depth).enumerate() {
-                let row = near(index / columns, place / self.size, input.rows);
-                let column = near(index % columns, place % self.size, input.columns);
-                if let (Some(row), Some(column)) = (row, column) {
-                    let pixel = (row * input.columns + column) * self.depth_in;
-                    add_weighted(sums, &input.values[pixel..pixel + self.depth_in], weights);
+        let mut first = 0;
+        while first < self.bias.len() {
+            let count = sums_at_once(self.bias.len() - first);
+            match count {
+                MOST_SUMS_AT_ONCE => self.add_up::<MOST_SUMS_AT_ONCE>(first, input, &mut map),
+                _ => self.add_up::<FEWEST_SUMS_AT_ONCE>(first, input, &mut map),
+            }
+            first += count;
+        }
+        map
+    }
+
+    fn add_up<const SUMS: usize>(&self, first: usize, input: &Map, map: &mut Map) {
+        let weights = &self.weights[first * self.inputs..][..SUMS * self.inputs];
+        let weights = weights.as_chunks::<SUMS>().0;
+        let bias = array::from_fn(|sum| self.bias[first + sum]);
+        let from_edge = EDGE - self.size / 2;
+        for row in 0..map.rows {
+            let near = |line: usize, column: usize| {
+                let row = row * self.step + from_edge + line;
+                input.near(row, column * self.step + from_edge, self.size)
+            };
+            let mut blocks = map
+                .row_mut(row)
+                .chunks_exact_mut(PLACES_AT_ONCE * self.depth);
+            let mut column = 0;
+            for sums in &mut blocks {
+                let lines = (0..self.size).map(|line| {
+                    array::from_fn::<_, PLACES_AT_ONCE, _>(|place| near(line, column + place))
+                });
+                put(&add_weighted(bias, lines, weights), first, self.depth, sums);
+                column += PLACES_AT_ONCE;
+            }
+            for sums in blocks.into_remainder().chunks_exact_mut(self.depth) {
+                let lines = (0..self.size).map(|line| [near(line, column)]);
+                put(&add_weighted(bias, lines, weights), first, self.depth, sums);
+                column += 1;
+            }
+        }
+    }
+}
+
+fn sums_at_once(left: usize) -> usize {
+    if left < MOST_SUMS_AT_ONCE {
+        FEWEST_SUMS_AT_ONCE
+    } else {
+        MOST_SUMS_AT_ONCE
+    }
+}
+
+fn add_weighted<'a, const PLACES: usize, const SUMS: usize>(
+    bias: [f32; SUMS],
+    lines: impl Iterator<Item = [&'a [f32]; PLACES]>,
+    mut weights: &[[f32; SUMS]],
+) -> [[f32; SUMS]; PLACES] {
+    let mut totals = [bias; PLACES];
+    for values in lines {
+        let (of_line, later) = weights.split_at(values[0].len());
+        weights = later;
+        let values = values.map(|values| &values[..of_line.len()]);
+        for (index, weights) in of_line.iter().enumerate() {
+            for (total, values) in totals.iter_mut().zip(values) {
+                let value = values[index];
+                for (sum, weight) in total.iter_mut().zip(weights) {
+                    *sum += value * weight;
                 }
             }
         }
-        Map {
-            rows,
-            columns,
-            values,
+    }
+    totals
+}
+
+fn put<const SUMS: usize>(totals: &[[f32; SUMS]], first: usize, depth: usize, sums: &mut [f32]) {
+    for (sums, total) in sums.chunks_exact_mut(depth).zip(totals) {
+        let sums = &mut sums[first..];
+        match sums.first_chunk_mut() {
+            Some(sums) => *sums = *total,
+            None => sums.copy_from_slice(&total[..sums.len()]),
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Linear {
-    weights: Vec<f32>,
-    bias: Vec<f32>,
-}
+pub struct Linear(Convolution);
 
 impl Linear {
     pub fn read(from: &mut Weights, count_in: usize, count: usize) -> Result<Self, WeightsError> {
-        Ok(Self {
-            weights: from.take(count_in * count)?,
-            bias: from.take(count)?,
-        })
+        Convolution::read(from, 1, 1, count_in, count).map(Self)
     }
 
-    pub fn with_the_depths_of_a_place_together(self, depth: usize) -> Self {
-        let by_depth: Vec<&[f32]> = self.weights.chunks_exact(self.bias.len()).collect();
-        let places = by_depth.len() / depth;
-        let weights = (0..places)
-            .flat_map(|place| by_depth[place..].iter().step_by(places))
-            .flat_map(|weights| weights.iter().copied())
+    pub fn read_after_map(
+        from: &mut Weights,
+        places: usize,
+        depth: usize,
+        count: usize,
+    ) -> Result<Self, WeightsError> {
+        let numbers = from.take(places * depth * count)?;
+        let by_depth: Vec<&[f32]> = numbers.chunks_exact(count).collect();
+        let by_place: Vec<&[f32]> = (0..places)
+            .flat_map(|place| by_depth[place..].iter().step_by(places).copied())
             .collect();
-        Self { weights, ..self }
+        let bias = from.take(count)?;
+        Ok(Self(Convolution::new(1, 1, &by_place.concat(), bias)))
     }
 
     pub fn run(&self, input: &[f32]) -> Vec<f32> {
-        let mut sums = self.bias.clone();
-        add_weighted(&mut sums, input, &self.weights);
-        sums
-    }
-}
-
-fn add_weighted(sums: &mut [f32], input: &[f32], weights: &[f32]) {
-    let depth = sums.len();
-    let (groups, rest) = sums.as_chunks_mut::<SUMS_AT_ONCE>();
-    let first_of_rest = groups.len() * SUMS_AT_ONCE;
-    for (group, sums) in groups.iter_mut().enumerate() {
-        let mut total = *sums;
-        for (value, weights) in input.iter().zip(weights.chunks_exact(depth)) {
-            let weights = &weights.as_chunks::<SUMS_AT_ONCE>().0[group];
-            for (sum, weight) in total.iter_mut().zip(weights) {
-                *sum += value * weight;
-            }
-        }
-        *sums = total;
-    }
-    for (value, weights) in input.iter().zip(weights.chunks_exact(depth)) {
-        for (sum, weight) in rest.iter_mut().zip(&weights[first_of_rest..]) {
-            *sum += value * weight;
-        }
+        self.0
+            .run(&Map::new(1, 1, input.len(), input))
+            .values()
+            .to_vec()
     }
 }
 
@@ -145,14 +249,15 @@ impl Block {
 
     pub fn run(&self, input: &Map) -> Map {
         let mut first = self.first.run(input);
-        remove_negatives(&mut first.values);
+        first.remove_negatives();
         let mut sum = self.second.run(&first);
         let shortcut = self.shortcut.as_ref().map(|shortcut| shortcut.run(input));
         let added = shortcut.as_ref().unwrap_or(input);
-        for (value, more) in sum.values.iter_mut().zip(added.values.iter()) {
+        let values = sum.with_edge_of_zeros.iter_mut();
+        for (value, more) in values.zip(added.with_edge_of_zeros.iter()) {
             *value += more;
         }
-        remove_negatives(&mut sum.values);
+        sum.remove_negatives();
         sum
     }
 }
@@ -178,11 +283,7 @@ mod tests {
     }
 
     fn square(side: usize, values: &[f32]) -> Map {
-        Map {
-            rows: side,
-            columns: side,
-            values: Wiped::new(values.to_vec()),
-        }
+        Map::new(side, side, 1, values)
     }
 
     #[test]
@@ -190,7 +291,7 @@ mod tests {
         let sum = convolution(&[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.5], 3, 1, 1);
         let result = sum.run(&square(3, &[1.0; 9]));
         assert_eq!(
-            *result.values,
+            *result.values(),
             [4.5, 6.5, 4.5, 6.5, 9.5, 6.5, 4.5, 6.5, 4.5]
         );
     }
@@ -201,7 +302,7 @@ mod tests {
         let input = square(3, &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0]);
         let result = convolution(&below_right, 3, 1, 1).run(&input);
         assert_eq!(
-            *result.values,
+            *result.values(),
             [5.0, 6.0, 0.0, 8.0, 9.0, 0.0, 0.0, 0.0, 0.0]
         );
     }
@@ -211,7 +312,7 @@ mod tests {
         let numbers: Vec<f32> = (0..16).map(|n| n as f32).collect();
         let result = convolution(&[1.0, 0.0], 1, 2, 1).run(&square(4, &numbers));
         assert_eq!((result.rows, result.columns), (2, 2));
-        assert_eq!(*result.values, [0.0, 2.0, 8.0, 10.0]);
+        assert_eq!(*result.values(), [0.0, 2.0, 8.0, 10.0]);
     }
 
     #[test]
@@ -219,6 +320,6 @@ mod tests {
         let bytes = weights(&[&[0.0; 9][..], &[0.0], &[0.0; 9], &[-3.0]].concat());
         let block = Block::read(&mut Weights::new(&bytes), 1, 1, 1).unwrap();
         let result = block.run(&square(2, &[1.0, 2.0, 4.0, 7.0]));
-        assert_eq!(*result.values, [0.0, 0.0, 1.0, 4.0]);
+        assert_eq!(*result.values(), [0.0, 0.0, 1.0, 4.0]);
     }
 }
