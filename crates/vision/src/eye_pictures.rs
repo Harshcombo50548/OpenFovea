@@ -4,6 +4,7 @@ pub const ROWS: usize = 40;
 pub const COLUMNS: usize = 64;
 pub const PIXELS: usize = ROWS * COLUMNS;
 const PIXELS_PER_EYE_DISTANCE: f32 = 100.0;
+const NEIGHBOURS_IN_GAP: f32 = 4.0;
 const DARKEST: f32 = 0.03;
 const WEAKEST_CONTRAST: f32 = 0.02;
 const REACH_OF_SLOW_LIGHT_PX: [usize; 2] = [9, 5];
@@ -43,6 +44,7 @@ impl EyePictures {
                 centre,
                 width: (eye_distance + COLUMNS as f32 * step).ceil() as u32,
                 height: (ROWS as f32 * step).ceil() as u32,
+                gap: (eye_distance - COLUMNS as f32 * step - NEIGHBOURS_IN_GAP) as u32,
             },
         )?;
 
