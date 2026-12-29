@@ -44,7 +44,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 
 - [x] Privacy limits for the eye picture
 - [ ] Eye picture on the PC: at most 30 ms after it was taken, 60 times a second
-- [ ] Gaze model in Rust: same numbers as the original, at most 5 ms a picture
+- [ ] Gaze model in Rust: same numbers as the original, at most 3 ms a picture
 - [ ] Own finder for the eye corners: keeps the eyes while the head moves, at most 3 ms a picture
 - [ ] Taken to gaze known: at most 40 ms
 - [ ] Calibration in under a minute
@@ -61,7 +61,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [ ] At the very edge of the screen: at most 1.5 degrees
 - [ ] New sitting without a new calibration: at most 3.0 degrees
 - [ ] Camera moved, then five dots: at most 2.0 degrees
-- [ ] Eyes lost in at most 2% of the pictures
+- [ ] Eyes lost in at most 1.2% of the pictures
 - [ ] Following a moving dot: measured error and delay, with a goal set after the first five recordings
 
 ### Stage 4: Any camera
@@ -75,15 +75,16 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 
 - [ ] Measured with five people
 - [ ] App 1.0: installed, set up and in use without help
-- [ ] Version 1.0, taken to gaze known: at most 25 ms, with a camera that gives 120 pictures a second
+- [ ] Version 1.0, taken to gaze known: at most 20 ms, with a camera that gives 120 pictures a second
+- [ ] Version 1.0, finding the eye corners: at most 1.7 ms a picture
 - [ ] Version 1.0, head still: at most 0.5 degrees
 - [ ] Version 1.0, head moving: at most 0.7 degrees
 - [ ] Version 1.0, sitting to the side: at most 0.8 degrees
 - [ ] Version 1.0, new sitting without a new calibration: at most 1.5 degrees
 
-All errors are medians, measured [this way](BENCHMARK.md). The goals are targets, not promises. They were tightened on 26.12.28, before any of them was reached.
+All errors are medians, measured [this way](BENCHMARK.md). The goals are targets, not promises. They were tightened on 26.12.28, before any of them was reached, and those for speed and lost eyes again on 26.12.29.
 
-The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 4 for the project's own gaze network, which takes that long already. The first two still have to be shown.
+The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 3 for the project's own gaze network. All three still have to be shown. The 20 ms of version 1.0 leave about 15 for the picture to reach the PC.
 
 ### First measurements
 
