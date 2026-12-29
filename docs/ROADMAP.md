@@ -150,20 +150,26 @@ So it comes close when sitting in the middle and is still behind everywhere else
 
 ### More new sittings
 
-The same person and the same two models. Each sitting has a calibration of its own. The fifth one is from the next morning, in bright daylight, and has two takes:
+The same person and the same two models. Each sitting has a calibration of its own. The fifth and the sixth are from the next morning, in bright daylight. There every part was recorded twice, each time with a new calibration:
 
 | | Borrowed model | Own network |
 |---|---|---|
 | Second sitting, head moving | 2.01 deg | 1.19 deg |
 | Third sitting, head still | 1.37 deg | 1.40 deg |
 | Fourth sitting, head still | 1.57 deg | 1.51 deg |
-| Fifth sitting, head still | 1.05 and 0.69 deg | 0.65 and 0.70 deg |
+| Fifth sitting, head still | 3.17 and 0.69 deg | 1.20 and 0.70 deg |
+| Sixth sitting, head still | 2.40 and 0.71 deg | 1.36 and 0.65 deg |
+| Sixth sitting, head moving | 2.76 and 1.63 deg | 1.12 and 0.84 deg |
+| Sixth sitting, to the side | 4.69 and 6.00 deg | 2.88 and 4.15 deg |
+| Sixth sitting, phone nudged, no new calibration | 4.28 and 1.89 deg | 4.45 and 1.90 deg |
 
 With the first sitting above, the own network is never more than 0.2 degrees behind on average, so that box is ticked. Following a slowly moving dot it is 0.19 degrees behind on average over four takes (1.56 against 1.37), following a fast one 0.07 over five (1.58 against 1.51). Other people are still missing, and so are more days.
 
-With the head still, the fifth sitting is the best one so far for both models. One good sitting is not enough to tick the box for the head held still.
+Over the four parts of the sixth sitting the own network is at 2.45 and 1.88 degrees, the borrowed one at 3.53 and 2.56. In both sittings the second round was better than the first with the head still, 0.70 and 0.65 against 1.20 and 1.36, so the first calibration after sitting down is not yet as good as it could be.
 
-With nothing but calibrations from older sittings, the own network was 1.39 and 1.30 degrees off in the fifth sitting. In the ones before it was 1.90 to 3.12 with the head still.
+The first version of this table gave 1.05 and 0.65 degrees for the first take of the fifth sitting. It had been scored with the calibration of the second round, which was recorded after it.
+
+With nothing but calibrations from older sittings, the own network was 1.39 and 1.30 degrees off in the fifth sitting and 1.12 and 1.33 in the sixth. In the ones before it was 1.90 to 3.12 with the head still.
 
 ### Calibrating with a moving dot
 
@@ -176,7 +182,15 @@ Until now the calibration learned from resting dots only. A dot that moves over 
 
 No take got more than 0.15 degrees worse. The moving dot alone, 21 to 23 seconds of it, gave 1.59 degrees on the same checks.
 
-In the fifth sitting it did not help: 0.76 instead of 0.68 degrees in the two checks, and 1.13 both ways following a fast dot. So far it helped most in a sitting where the resting dots alone did badly.
+The fifth and the sixth sitting were new to all of this:
+
+| | Resting dots | Resting and moving |
+|---|---|---|
+| Head still or moving, six takes | 0.98 deg | 0.88 deg |
+| Following a fast dot, four takes | 1.43 deg | 1.19 deg |
+| To the side and phone nudged, four takes | 3.34 deg | 3.26 deg |
+
+One take got 0.17 degrees worse. It hardly helps against a changed seat or a moved phone, which are the largest errors now.
 
 ## Targets
 
