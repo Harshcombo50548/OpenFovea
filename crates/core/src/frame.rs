@@ -31,6 +31,7 @@ pub struct StripArea {
     pub centre: Point,
     pub width: u32,
     pub height: u32,
+    pub gap: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,7 +85,7 @@ struct EyeLine {
 
 impl EyeLine {
     fn check_limits(&self, area: StripArea) -> Result<(), StripError> {
-        if area.width == 0 || area.height == 0 {
+        if area.width <= area.gap || area.height == 0 {
             return Err(StripError::Empty);
         }
         if area.width as f32 > self.distance * MAX_STRIP_WIDTH_PER_EYE_DISTANCE
@@ -215,17 +216,21 @@ impl FullFrame {
             return Err(StripError::OutsideFrame);
         }
 
+        let before_gap = (area.width - area.gap) / 2;
         let width = area.width as usize;
         let mut pixels = Wiped::new(vec![0; width * area.height as usize]);
         let mut near = Zeroizing::new([[0; PIXELS_AT_ONCE]; 4]);
         for (row, pixels) in (0..area.height).zip(pixels.chunks_exact_mut(width)) {
-            let blocks = pixels.chunks_mut(PIXELS_AT_ONCE);
-            for (first, pixels) in (0..area.width).step_by(PIXELS_AT_ONCE).zip(blocks) {
-                let points = array::from_fn(|index| {
-                    let column = (first + index as u32).min(last_column);
-                    line.pixel_centre(area, column, row)
-                });
-                self.sample(points, &mut near, pixels);
+            for side in [0..before_gap, before_gap + area.gap..area.width] {
+                let blocks =
+                    pixels[side.start as usize..side.end as usize].chunks_mut(PIXELS_AT_ONCE);
+                for (first, pixels) in side.step_by(PIXELS_AT_ONCE).zip(blocks) {
+                    let points = array::from_fn(|index| {
+                        let column = (first + index as u32).min(last_column);
+                        line.pixel_centre(area, column, row)
+                    });
+                    self.sample(points, &mut near, pixels);
+                }
             }
         }
         Ok(EyeStrip {
@@ -377,6 +382,7 @@ mod tests {
             },
             width,
             height,
+            gap: 0,
         }
     }
 
@@ -402,6 +408,36 @@ mod tests {
         assert_eq!(strip.pixels(), expected);
         assert_eq!(strip.area(), wanted);
         assert_eq!(strip.captured_at(), Duration::from_millis(5));
+    }
+
+    #[test]
+    fn a_gap_stays_black_and_the_columns_beside_it_are_what_they_are_without_one() {
+        let bright = |x: u32, y: u32| 100 + (x * 3 + y * 7) as u8 % 100;
+        let cut = |area| frame_of(WIDTH, HEIGHT, bright).into_eye_strip(LEVEL, area);
+        let whole = area((158.0, 121.5), 180, 45);
+        let expected = cut(whole).unwrap();
+        for gap in [1, 40, 179] {
+            let strip = cut(StripArea { gap, ..whole }).unwrap();
+            let first = (180 - gap as usize) / 2;
+            let in_gap = first..first + gap as usize;
+            let pixels = strip.pixels().iter().zip(expected.pixels()).enumerate();
+            for (index, (&pixel, &without_gap)) in pixels {
+                let is_black = in_gap.contains(&(index % 180));
+                let expected = if is_black { 0 } else { without_gap };
+                assert_eq!(pixel, expected, "pixel {index} with a gap of {gap}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_gap_as_wide_as_the_strip_is_refused() {
+        for gap in [100, 101, u32::MAX] {
+            let nothing_left = StripArea {
+                gap,
+                ..area((160.0, 120.0), 100, 30)
+            };
+            assert_eq!(error(LEVEL, nothing_left), Some(StripError::Empty));
+        }
     }
 
     #[test]

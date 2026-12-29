@@ -4,10 +4,15 @@ use openfovea_core::Wiped;
 
 use crate::network::{Weights, WeightsError};
 
+mod in_tiles;
+
+use in_tiles::{ConvolutionInTiles, TILE};
+
 const MOST_SUMS_AT_ONCE: usize = 16;
 const FEWEST_SUMS_AT_ONCE: usize = 8;
 const PLACES_AT_ONCE: usize = 2;
 const EDGE: usize = 1;
+const FEWEST_NUMBERS_WORTH_TILES: usize = 48;
 
 pub struct Map {
     rows: usize,
@@ -18,7 +23,7 @@ pub struct Map {
 
 impl Map {
     fn zeros(rows: usize, columns: usize, depth: usize) -> Self {
-        let places = (rows + 2 * EDGE) * (columns + 2 * EDGE);
+        let places = length_with_edge(rows) * length_with_edge(columns);
         Self {
             rows,
             columns,
@@ -43,18 +48,22 @@ impl Map {
     }
 
     fn row_mut(&mut self, row: usize) -> &mut [f32] {
-        let first = (row + EDGE) * (self.columns + 2 * EDGE) + EDGE;
+        let first = (row + EDGE) * length_with_edge(self.columns) + EDGE;
         &mut self.with_edge_of_zeros[first * self.depth..][..self.columns * self.depth]
     }
 
     fn near(&self, row_from_edge: usize, column_from_edge: usize, columns: usize) -> &[f32] {
-        let first = row_from_edge * (self.columns + 2 * EDGE) + column_from_edge;
+        let first = row_from_edge * length_with_edge(self.columns) + column_from_edge;
         &self.with_edge_of_zeros[first * self.depth..][..columns * self.depth]
     }
 
     pub fn remove_negatives(&mut self) {
         remove_negatives(&mut self.with_edge_of_zeros);
     }
+}
+
+fn length_with_edge(length: usize) -> usize {
+    length.next_multiple_of(TILE) + 2 * EDGE
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -110,16 +119,20 @@ impl Convolution {
             input.columns.div_ceil(self.step),
             self.depth,
         );
+        self.run_into(input, &mut map);
+        map
+    }
+
+    fn run_into(&self, input: &Map, map: &mut Map) {
         let mut first = 0;
         while first < self.bias.len() {
             let count = sums_at_once(self.bias.len() - first);
             match count {
-                MOST_SUMS_AT_ONCE => self.add_up::<MOST_SUMS_AT_ONCE>(first, input, &mut map),
-                _ => self.add_up::<FEWEST_SUMS_AT_ONCE>(first, input, &mut map),
+                MOST_SUMS_AT_ONCE => self.add_up::<MOST_SUMS_AT_ONCE>(first, input, map),
+                _ => self.add_up::<FEWEST_SUMS_AT_ONCE>(first, input, map),
             }
             first += count;
         }
-        map
     }
 
     fn add_up<const SUMS: usize>(&self, first: usize, input: &Map, map: &mut Map) {
@@ -224,9 +237,38 @@ impl Linear {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+enum ThreeByThree {
+    Direct(Convolution),
+    InTiles(Box<ConvolutionInTiles>),
+}
+
+impl ThreeByThree {
+    fn read(
+        from: &mut Weights,
+        step: usize,
+        depth_in: usize,
+        depth: usize,
+    ) -> Result<Self, WeightsError> {
+        if step == 1 && depth_in >= FEWEST_NUMBERS_WORTH_TILES {
+            ConvolutionInTiles::read(from, depth_in, depth)
+                .map(|tiles| Self::InTiles(Box::new(tiles)))
+        } else {
+            Convolution::read(from, 3, step, depth_in, depth).map(Self::Direct)
+        }
+    }
+
+    fn run(&self, input: &Map) -> Map {
+        match self {
+            Self::Direct(convolution) => convolution.run(input),
+            Self::InTiles(convolution) => convolution.run(input),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Block {
-    first: Convolution,
-    second: Convolution,
+    first: ThreeByThree,
+    second: ThreeByThree,
     shortcut: Option<Convolution>,
 }
 
@@ -239,8 +281,8 @@ impl Block {
     ) -> Result<Self, WeightsError> {
         let changes_size = step != 1 || depth_in != depth;
         Ok(Self {
-            first: Convolution::read(from, 3, step, depth_in, depth)?,
-            second: Convolution::read(from, 3, 1, depth, depth)?,
+            first: ThreeByThree::read(from, step, depth_in, depth)?,
+            second: ThreeByThree::read(from, 1, depth, depth)?,
             shortcut: changes_size
                 .then(|| Convolution::read(from, 1, step, depth_in, depth))
                 .transpose()?,

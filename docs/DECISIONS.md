@@ -14,7 +14,7 @@ What is settled and why, and what still has to be proven. Reopening a settled de
 | Overlay | A separate window. Never inject into, hook or open a game process | Anti-cheat safety |
 | Frames | 8-bit grey. A full frame is used up when the eyes are taken from it | Cameras deliver brightness on its own, and it is a third of the size of RGB. Using the frame up means a face cannot be pieced together from many crops |
 | Eye picture | One level strip across both eyes, with the limits [below](#limits-of-the-eye-strip) | One crop per eye [fails with a small head tilt](research/gaze-science.md#8-limits-of-the-eye-picture), and the best open models expect a strip |
-| Running the eye network | Written out by hand in `crates/vision`, about 440 lines, instead of a runtime library | Gives PyTorch's numbers to 2e-6 and takes about 3 ms a picture on one thread of a Ryzen 5 5600X, against 4 ms with [tract](research/stack.md#2-inference), which would bring over 100 packages. The cost: a network with other kinds of layers needs new code here |
+| Running the eye network | Written out by hand in `crates/vision`, about 620 lines, instead of a runtime library | Gives PyTorch's numbers to 2e-6 and takes about 3 ms a picture on one thread of a Ryzen 5 5600X, against 4 ms with [tract](research/stack.md#2-inference), which would bring over 100 packages. The cost: a network with other kinds of layers needs new code here |
 | Parts | Capture, vision, gaze and overlay never use each other, only the app puts them together. The benchmark may use the overlay to show its targets. Types they share live in `crates/core`, and `deny.toml` enforces it | Each part can be tested and replaced on its own |
 | First camera | A phone over USB, used as a plain camera. Webcams follow once there is a good version | It is the camera at hand, and it shows more detail. The cost: results with a phone say nothing about webcams, so none are claimed for webcams until one is tested |
 | Model weights | Only weights that allow commercial use. If the training data is non-commercial, its owner has to be the maker of the weights and confirm commercial use in writing | Anything else would undo the project's licence |
@@ -43,6 +43,7 @@ All sizes are shares of the distance between the eyes in the picture.
 - Its centre lies within 0.15 along that line and 0.05 across it, measured from the midpoint between the eyes.
 - `crates/core` works out the angle from the eye positions. The caller cannot set it.
 - The strip keeps the scale of the camera picture. It is turned level with Catmull-Rom interpolation, which [keeps more detail than bilinear and costs less than Lanczos](research/gaze-science.md#8-limits-of-the-eye-picture).
+- It can have a gap in its middle that is not cut out of the picture and stays black. The eye pictures never read what lies between them, so their strip has one: 0.36 wide, less 4 pixels.
 - A strip that needs pixels from outside the picture is refused. Nothing is filled in. The interpolation reads up to about two pixels past the strip, so those have to be in the picture too.
 
 This keeps the mouth and the forehead out. The tip of the nose can show when the camera looks up at the face at more than about 22 degrees. What it cannot prevent is in [PRIVACY.md](../PRIVACY.md#how-it-is-enforced).
