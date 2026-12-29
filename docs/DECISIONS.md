@@ -12,7 +12,7 @@ What is settled and why, and what still has to be proven. Reopening a settled de
 | Recording | Off by default, on the local disk only, no upload feature | Eye pictures can identify a person, so they are personal data |
 | Network | No network code in the app. Every DLL that ships counts as part of it | A program can check it. Some builds of common libraries, ONNX Runtime included, [send telemetry by default](research/stack.md#2-inference) |
 | Overlay | A separate window. Never inject into, hook or open a game process | Anti-cheat safety |
-| Frames | 8-bit grey. A full frame is used up when the eyes are taken from it | Cameras deliver brightness on its own, and it is a third of the size of RGB. Using the frame up means a face cannot be pieced together from many crops |
+| Frames | 8-bit grey. A full frame is used up when the eyes are taken from it | Cameras deliver brightness on its own, and it is a third of the size of RGB. Using the frame up limits what can be pieced together from it, see [below](#what-one-frame-can-show) |
 | Eye picture | One level strip across both eyes, with the limits [below](#limits-of-the-eye-strip) | One crop per eye [fails with a small head tilt](research/gaze-science.md#8-limits-of-the-eye-picture), and the best open models expect a strip |
 | Running the eye network | Written out by hand in `crates/vision`, about 290 lines, instead of a runtime library | Gives PyTorch's numbers to 2e-6 and takes about 3 ms a picture on one thread of a Ryzen 5 5600X, against 4 ms with [tract](research/stack.md#2-inference), which would bring over 100 packages. The cost: a network with other kinds of layers needs new code here |
 | Parts | Capture, vision, gaze and overlay never use each other, only the app puts them together. The benchmark may use the overlay to show its targets. Types they share live in `crates/core`, and `deny.toml` enforces it | Each part can be tested and replaced on its own |
@@ -46,3 +46,22 @@ All sizes are shares of the distance between the eyes in the picture.
 - A strip that needs pixels from outside the picture is refused. Nothing is filled in. The interpolation reads up to about two pixels past the strip, so those have to be in the picture too.
 
 This keeps the mouth and the forehead out. The tip of the nose can show when the camera looks up at the face at more than about 22 degrees. What it cannot prevent is in [PRIVACY.md](../PRIVACY.md#how-it-is-enforced).
+
+## What one frame can show
+
+One frame used to give one strip and was gone. Now `FullFrame::into_eye_strip_after_two_looks` can show up to three strips of the same frame, one after the other, and the code that looks at one says where the next is cut. Following the eyes needs that, because they move between two frames: a first look around the last known corners, a second one around what the first look found, and then the strip for the gaze.
+
+What stays the same:
+
+- Each of the three keeps to the limits above, around the eye positions given for it. None of those has changed.
+- The number is fixed in `crates/core`. No caller can ask for a fourth strip.
+- The frame is used up by the call and wiped when it ends, also when a strip is refused or a look finds nothing.
+- The first two strips are only lent, and each is wiped before the next is cut. Only the last one is handed out.
+
+What is new:
+
+- With eye positions that are right, the three lie almost on top of each other. They show little more than one strip does.
+- With wrong ones they can lie anywhere in the frame, since nothing compares one place with the next. Below each other, and with the distance of a real pair of eyes, they cover 1.5 eye distances in height, enough for the eyes, the nose and the mouth of one frame. That took three frames before.
+- With two points that are no pair of eyes they can show more, because the code cannot tell. The largest strip it allows is as long as the shorter side of the picture and a quarter as high. Three of them cover that length and three quarters of it in height, about 1080 by 810 pixels of a picture with 1080 by 1920. A whole face fits into that unless it is larger.
+- A look can end the call when it finds nothing, but nothing makes it. Following the eyes takes the second look even when the first one is unsure, because the first may start from a guess that is far off. So a frame without any eyes can show two strips before the answer is that they are lost.
+- A limit on how far one strip may be from the one before would narrow this. There is none: code that moves the eyes on purpose can still use several frames, and a new limit could cost eyes that moved fast.
