@@ -84,7 +84,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 
 All errors are medians, measured [this way](BENCHMARK.md). The goals are targets, not promises. They were tightened on 26.12.28, before any of them was reached, and those for speed and lost eyes again on 26.12.29.
 
-The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 3 for the project's own gaze network. The first two still have to be shown. The 20 ms of version 1.0 leave about 15 for the picture to reach the PC.
+The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 3 for the project's own gaze network. All three still have to be shown. The 20 ms of version 1.0 leave about 15 for the picture to reach the PC.
 
 ### First measurements
 
