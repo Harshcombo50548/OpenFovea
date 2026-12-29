@@ -150,15 +150,20 @@ So it comes close when sitting in the middle and is still behind everywhere else
 
 ### More new sittings
 
-The same person and day, the same two models. Each sitting has a calibration of its own and one take of each part:
+The same person and the same two models. Each sitting has a calibration of its own. The fifth one is from the next morning, in bright daylight, and has two takes:
 
 | | Borrowed model | Own network |
 |---|---|---|
 | Second sitting, head moving | 2.01 deg | 1.19 deg |
 | Third sitting, head still | 1.37 deg | 1.40 deg |
 | Fourth sitting, head still | 1.57 deg | 1.51 deg |
+| Fifth sitting, head still | 1.05 and 0.69 deg | 0.65 and 0.70 deg |
 
-With the first sitting above, the own network is never more than 0.2 degrees behind on average, so that box is ticked. Following a slowly moving dot it is 0.19 degrees behind on average over four takes (1.56 against 1.37), following a fast one 0.07 over five (1.58 against 1.51). Other people and other days are still missing.
+With the first sitting above, the own network is never more than 0.2 degrees behind on average, so that box is ticked. Following a slowly moving dot it is 0.19 degrees behind on average over four takes (1.56 against 1.37), following a fast one 0.07 over five (1.58 against 1.51). Other people are still missing, and so are more days.
+
+With the head still, the fifth sitting is the best one so far for both models. One good sitting is not enough to tick the box for the head held still.
+
+With nothing but calibrations from older sittings, the own network was 1.39 and 1.30 degrees off in the fifth sitting. In the ones before it was 1.90 to 3.12 with the head still.
 
 ### Calibrating with a moving dot
 
@@ -170,6 +175,8 @@ Until now the calibration learned from resting dots only. A dot that moves over 
 | Following a fast dot, four takes | 1.62 deg | 1.29 deg |
 
 No take got more than 0.15 degrees worse. The moving dot alone, 21 to 23 seconds of it, gave 1.59 degrees on the same checks.
+
+In the fifth sitting it did not help: 0.76 instead of 0.68 degrees in the two checks, and 1.13 both ways following a fast dot. So far it helped most in a sitting where the resting dots alone did badly.
 
 ## Targets
 
