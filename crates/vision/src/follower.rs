@@ -336,7 +336,10 @@ mod tests {
             .follow(FACE.frame(), guess)
             .unwrap();
         let expected = EyePictures::cut(FACE.frame(), eyes.corners).unwrap();
-        assert_eq!(*eyes.pictures.eyes, *expected.eyes);
+        assert_eq!(
+            eyes.pictures.eyes.each_ref().map(|eye| eye.to_vec()),
+            expected.eyes.each_ref().map(|eye| eye.to_vec())
+        );
         assert_eq!(eyes.pictures.corners, expected.corners);
     }
 

@@ -1,6 +1,6 @@
 # Phone as a camera
 
-Not built yet, and only planned if tests show that image detail is what limits accuracy. See stage 4 of the [roadmap](../docs/ROADMAP.md).
+Not in this repository yet. It is planned for [stage 2 of the roadmap](../docs/ROADMAP.md#stage-2-first-preview), since a phone over USB is the [first camera](../docs/DECISIONS.md#settled).
 
 The idea: a small Android program finds the eyes on the phone and sends a narrow strip across both eyes, plus head position numbers, over the USB cable. The full picture never leaves the phone and is never stored.
 

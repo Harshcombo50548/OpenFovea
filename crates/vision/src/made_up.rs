@@ -1,7 +1,6 @@
 use std::time::Duration;
 
-use openfovea_core::{FullFrame, Point};
-use zeroize::Zeroizing;
+use openfovea_core::{FullFrame, Point, Wiped};
 
 use crate::eye_pictures::{COLUMNS, EyeCorners, EyePictures, ROWS};
 
@@ -85,7 +84,7 @@ pub fn pictures() -> EyePictures {
         values.map(|value| value as f32 / 8.0 - 1.0).collect()
     };
     EyePictures {
-        eyes: Zeroizing::new([picture(0), picture(1)]),
+        eyes: [picture(0), picture(1)].map(Wiped::new),
         corners: [-0.5, -0.375, -0.25, -0.125, 0.0, 0.125, 0.25, 0.375],
     }
 }

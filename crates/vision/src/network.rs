@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{RecvError, Sender, channel};
 use std::thread;
 
-use zeroize::Zeroizing;
+use openfovea_core::Wiped;
 
 use crate::eye_pictures::EyePictures;
 use crate::layers::{EyeLayers, Linear, remove_negatives};
@@ -62,7 +62,7 @@ impl<'a> Weights<'a> {
 }
 
 struct SecondEye {
-    picture: Zeroizing<Vec<f32>>,
+    picture: Wiped<f32>,
     answer: Sender<thread::Result<Vec<f32>>>,
 }
 
@@ -96,10 +96,10 @@ impl EyeNetwork {
     }
 
     pub fn numbers(&self, pictures: &EyePictures) -> [f32; Self::NUMBERS] {
-        let [first, second] = &*pictures.eyes;
+        let [first, second] = &pictures.eyes;
         let (answer, answered) = channel();
         let sent = self.helper.send(SecondEye {
-            picture: Zeroizing::new(second.clone()),
+            picture: Wiped::new(second.to_vec()),
             answer,
         });
         let mut values = self.eye.run(first);

@@ -38,13 +38,13 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [x] Second gaze model measured on the same recordings
 - [ ] Five sessions on different days, two of them kept aside for the final check
 - [ ] One model picked
-- [ ] Own eye network: at most 0.2 degrees behind the borrowed one, in two new sittings
+- [x] Own eye network: at most 0.2 degrees behind the borrowed one, in two new sittings
 
 ### Stage 2: First preview
 
 - [x] Privacy limits for the eye picture
 - [ ] Eye picture on the PC: at most 30 ms after it was taken, 60 times a second
-- [ ] Gaze model in Rust: same numbers as the original, at most 5 ms a picture
+- [ ] Gaze model in Rust: same numbers as the original, at most 3 ms a picture
 - [ ] Own finder for the eye corners: keeps the eyes while the head moves, at most 3 ms a picture
 - [ ] Taken to gaze known: at most 40 ms
 - [ ] Calibration in under a minute
@@ -61,7 +61,7 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 - [ ] At the very edge of the screen: at most 1.5 degrees
 - [ ] New sitting without a new calibration: at most 3.0 degrees
 - [ ] Camera moved, then five dots: at most 2.0 degrees
-- [ ] Eyes lost in at most 2% of the pictures
+- [ ] Eyes lost in at most 1.2% of the pictures
 - [ ] Following a moving dot: measured error and delay, with a goal set after the first five recordings
 
 ### Stage 4: Any camera
@@ -75,15 +75,16 @@ A box is ticked by a merged change or by a measurement on new recordings, and it
 
 - [ ] Measured with five people
 - [ ] App 1.0: installed, set up and in use without help
-- [ ] Version 1.0, taken to gaze known: at most 25 ms, with a camera that gives 120 pictures a second
+- [ ] Version 1.0, taken to gaze known: at most 20 ms, with a camera that gives 120 pictures a second
+- [ ] Version 1.0, finding the eye corners: at most 1.7 ms a picture
 - [ ] Version 1.0, head still: at most 0.5 degrees
 - [ ] Version 1.0, head moving: at most 0.7 degrees
 - [ ] Version 1.0, sitting to the side: at most 0.8 degrees
 - [ ] Version 1.0, new sitting without a new calibration: at most 1.5 degrees
 
-All errors are medians, measured [this way](BENCHMARK.md). The goals are targets, not promises. They were tightened on 26.12.28, before any of them was reached.
+All errors are medians, measured [this way](BENCHMARK.md). The goals are targets, not promises. They were tightened on 26.12.28, before any of them was reached, and those for speed and lost eyes again on 26.12.29.
 
-The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 4 for the project's own gaze network, which takes that long already. The first two still have to be shown.
+The way to 40 ms is a sum of parts: 30 for the picture to reach the PC, 3 for finding the eyes and 3 for the project's own gaze network. All three still have to be shown. The 20 ms of version 1.0 leave about 15 for the picture to reach the PC.
 
 ### First measurements
 
@@ -115,7 +116,7 @@ The borrowed model again, median error in degrees. The first day is where the st
 | 26.12.28, sitting to the side | 5.45 | 4.64 | 4.69 |
 | 26.12.28, phone nudged | 3.10 | 2.38 | 2.27 |
 
-The rows of 26.12.28 are means of two takes. In one of its two takes with the head still, the model alone was better (1.15 against 1.49).
+The rows of 26.12.28 are means of two takes. In one of its two takes with the head still, the model alone was better (1.15 against 1.49). To the side and with the phone nudged the last column differs from the [first test](#first-test-on-new-recordings) of the same takes, 4.69 against a mean of 4.52 and 2.27 against 2.23, because that test was scored before the level direction for eyes off the middle was made exact.
 
 Carrying the tilt of the head along was tested with the project's own network on 26.12.27: from 2.02 to 1.82 with the head moving and from 2.47 to 2.17 sitting to the side. That network had seen the same places on the screen in other sittings, so these errors may be too good, and it was another training run than the ones below. The borrowed network does better with the eyes turned back upright: 1.53 against 1.74 on dots left out of the calibration, 13 dots in each of five recordings of 26.12.27 with the head still.
 
@@ -147,6 +148,50 @@ So it comes close when sitting in the middle and is still behind everywhere else
 - With the head moving both stay under the goal, and the own network is ahead on average. A second sitting has to confirm it before a box is ticked.
 - Most of the error is one shift for the whole recording. Head still, first time: the head was held 12 degrees further up or down than in the calibration. To the side: 17 to 19 cm away from it, about 0.2 degrees for every cm. That is what comes next.
 - Teaching the own network with these recordings as well did not help on an older sitting it never saw (1.82 deg on the dots left out of the calibration, was 1.84).
+
+### More new sittings
+
+The same person and the same two models. Each sitting has a calibration of its own. The fifth and the sixth are from the next morning, in bright daylight. There every part was recorded twice, each time with a new calibration:
+
+| | Borrowed model | Own network |
+|---|---|---|
+| Second sitting, head moving | 2.01 deg | 1.19 deg |
+| Third sitting, head still | 1.37 deg | 1.40 deg |
+| Fourth sitting, head still | 1.57 deg | 1.51 deg |
+| Fifth sitting, head still | 3.17 and 0.69 deg | 1.20 and 0.70 deg |
+| Sixth sitting, head still | 2.40 and 0.71 deg | 1.36 and 0.65 deg |
+| Sixth sitting, head moving | 2.76 and 1.63 deg | 1.12 and 0.84 deg |
+| Sixth sitting, to the side | 4.69 and 6.00 deg | 2.88 and 4.15 deg |
+| Sixth sitting, phone nudged, no new calibration | 4.28 and 1.89 deg | 4.45 and 1.90 deg |
+
+With the first sitting above, the own network is never more than 0.2 degrees behind on average, so that box is ticked. Following a slowly moving dot it is 0.19 degrees behind on average over four takes (1.56 against 1.37), following a fast one 0.07 over five (1.58 against 1.51). Other people are still missing, and so are more days.
+
+Over the four parts of the sixth sitting the own network is at 2.45 and 1.88 degrees, the borrowed one at 3.53 and 2.56. In both sittings the second round was better than the first with the head still, 0.70 and 0.65 against 1.20 and 1.36, so the first calibration after sitting down is not yet as good as it could be.
+
+The first version of this table gave 1.05 and 0.65 degrees for the first take of the fifth sitting. It had been scored with the calibration of the second round, which was recorded after it.
+
+With nothing but calibrations from older sittings, the own network was 1.39 and 1.30 degrees off in the fifth sitting and 1.12 and 1.33 in the sixth. In the ones before it was 1.90 to 3.12 with the head still.
+
+### Calibrating with a moving dot
+
+Until now the calibration learned from resting dots only. A dot that moves over the whole screen gives a known target in every picture. Each such picture counts a third of a resting one, and the eye is taken to be 50 ms behind the dot. Own network, last three sittings:
+
+| | Resting dots | Resting and moving |
+|---|---|---|
+| Checks, three takes | 1.35 deg | 1.23 deg |
+| Following a fast dot, four takes | 1.62 deg | 1.29 deg |
+
+No take got more than 0.15 degrees worse. The moving dot alone, 21 to 23 seconds of it, gave 1.59 degrees on the same checks.
+
+The fifth and the sixth sitting were new to all of this:
+
+| | Resting dots | Resting and moving |
+|---|---|---|
+| Head still or moving, six takes | 0.98 deg | 0.88 deg |
+| Following a fast dot, four takes | 1.43 deg | 1.19 deg |
+| To the side and phone nudged, four takes | 3.34 deg | 3.26 deg |
+
+One take got 0.17 degrees worse. It hardly helps against a changed seat or a moved phone, which are the largest errors now.
 
 ## Targets
 
