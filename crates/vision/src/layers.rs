@@ -6,7 +6,7 @@ use crate::network::{Weights, WeightsError};
 
 const MOST_SUMS_AT_ONCE: usize = 16;
 const FEWEST_SUMS_AT_ONCE: usize = 8;
-const PLACES_AT_ONCE: usize = if cfg!(target_feature = "avx") { 4 } else { 2 };
+const PLACES_AT_ONCE: usize = 2;
 const EDGE: usize = 1;
 
 pub struct Map {
