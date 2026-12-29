@@ -13,7 +13,7 @@ OpenFovea looks at eyes. It does not record faces.
 ## Being honest about it
 
 - The software does have to look at the wider picture for a moment, to find the eyes and work out head position. It cannot do that from nothing.
-- **The strip shows more than the eyes.** The lids, the skin around them and the bridge of the nose are in it, and the eyebrows may be partly. The mouth and the forehead are not. The tip of the nose is normally not either, but it can show when the camera looks up at the face at more than about 22 degrees, for example from below the screen. The exact limits are in [docs/DECISIONS.md](docs/DECISIONS.md#limits-of-the-eye-strip).
+- **The strip shows more than the eyes.** The lids, the skin around them and the sides of the bridge of the nose are in it, and the eyebrows may be partly. The middle of the bridge is left black for the gaze network, about a third of the distance between the eyes wide. The mouth and the forehead are not. The tip of the nose is normally not either, but it can show when the camera looks up at the face at more than about 22 degrees, for example from below the screen. The exact limits are in [docs/DECISIONS.md](docs/DECISIONS.md#limits-of-the-eye-strip).
 - **Eye pictures can identify a person**, because the iris is unique. "Only eyes" is not anonymous. Treat recordings as personal data and do not share them.
 - Wiping covers the memory OpenFovea controls. The camera driver, Windows and other camera apps keep their own buffers, and Windows can move memory to the page file.
 

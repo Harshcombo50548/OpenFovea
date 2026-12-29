@@ -43,6 +43,7 @@ All sizes are shares of the distance between the eyes in the picture.
 - Its centre lies within 0.15 along that line and 0.05 across it, measured from the midpoint between the eyes.
 - `crates/core` works out the angle from the eye positions. The caller cannot set it.
 - The strip keeps the scale of the camera picture. It is turned level with Catmull-Rom interpolation, which [keeps more detail than bilinear and costs less than Lanczos](research/gaze-science.md#8-limits-of-the-eye-picture).
+- It can have a gap in its middle that is not cut out of the picture and stays black. The eye pictures never read what lies between them, so their strip has one: 0.36 wide, less 4 pixels.
 - A strip that needs pixels from outside the picture is refused. Nothing is filled in. The interpolation reads up to about two pixels past the strip, so those have to be in the picture too.
 
 This keeps the mouth and the forehead out. The tip of the nose can show when the camera looks up at the face at more than about 22 degrees. What it cannot prevent is in [PRIVACY.md](../PRIVACY.md#how-it-is-enforced).
