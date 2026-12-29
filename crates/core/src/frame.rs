@@ -200,6 +200,21 @@ impl FullFrame {
     }
 
     pub fn into_eye_strip(self, eyes: EyePair, area: StripArea) -> Result<EyeStrip, StripError> {
+        self.eye_strip(eyes, area)
+    }
+
+    pub fn into_eye_strip_after_two_looks<E: From<StripError>>(
+        self,
+        eyes: EyePair,
+        area: StripArea,
+        mut look: impl FnMut(&EyeStrip) -> Result<(EyePair, StripArea), E>,
+    ) -> Result<EyeStrip, E> {
+        let (eyes, area) = look(&self.eye_strip(eyes, area)?)?;
+        let (eyes, area) = look(&self.eye_strip(eyes, area)?)?;
+        Ok(self.eye_strip(eyes, area)?)
+    }
+
+    fn eye_strip(&self, eyes: EyePair, area: StripArea) -> Result<EyeStrip, StripError> {
         let line = self.eye_line_if_one_face(eyes)?;
         line.check_limits(area)?;
         let (last_column, last_row) = (area.width - 1, area.height - 1);
@@ -684,6 +699,79 @@ mod tests {
         for (width, height) in [(0, 30), (100, 0), (0, 0)] {
             let refused = error(LEVEL, area((160.0, 120.0), width, height));
             assert_eq!(refused, Some(StripError::Empty));
+        }
+    }
+
+    #[test]
+    fn two_looks_say_where_the_next_strip_is_cut() {
+        let value = |x: u32, y: u32| (x * 3 + y * 7) as u8;
+        let places = [(158.0, 121.0), (170.0, 90.0), (120.0, 150.0)].map(|middle| {
+            let pair = tilted_eyes(middle, 0.0, 100.0);
+            (pair, area(middle, 160, 40))
+        });
+        let mut next = places.into_iter();
+        let (eyes, first) = next.next().unwrap();
+        let mut seen = Vec::new();
+        let last = frame_of(WIDTH, HEIGHT, value)
+            .into_eye_strip_after_two_looks(eyes, first, |strip| {
+                seen.push((strip.area(), strip.pixels().to_vec()));
+                next.next().ok_or(StripError::Empty)
+            })
+            .unwrap();
+        seen.push((last.area(), last.pixels().to_vec()));
+        let expected = places.map(|(eyes, area)| {
+            let strip = frame_of(WIDTH, HEIGHT, value).into_eye_strip(eyes, area);
+            (area, strip.unwrap().pixels().to_vec())
+        });
+        assert_eq!(seen, expected);
+    }
+
+    #[test]
+    fn limits_hold_for_each_of_the_three_strips() {
+        let middle = (160.0, 120.0);
+        let good = (LEVEL, area(middle, 160, 40));
+        for (bad, expected) in [
+            ((LEVEL, area(middle, 201, 40)), StripError::TooLarge),
+            (
+                (LEVEL, area((160.0, 125.1), 160, 40)),
+                StripError::OffCentre,
+            ),
+            (
+                (eyes((20.0, 9.0), (300.0, 9.0)), good.1),
+                StripError::BadEyes,
+            ),
+        ] {
+            for looks_before in 0..3 {
+                let mut places = [good; 3];
+                places[looks_before] = bad;
+                let mut looks = 0;
+                let refused = frame_of(WIDTH, HEIGHT, |_, _| 0)
+                    .into_eye_strip_after_two_looks(places[0].0, places[0].1, |_| {
+                        looks += 1;
+                        Ok(places[looks])
+                    })
+                    .err();
+                assert_eq!((refused, looks), (Some(expected), looks_before));
+            }
+        }
+    }
+
+    #[test]
+    fn a_look_that_finds_nothing_ends_it() {
+        let place = (LEVEL, area((160.0, 120.0), 160, 40));
+        for looks_before in 0..2 {
+            let mut looks = 0;
+            let refused = frame_of(WIDTH, HEIGHT, |_, _| 0)
+                .into_eye_strip_after_two_looks(place.0, place.1, |_| {
+                    looks += 1;
+                    let found = looks <= looks_before;
+                    found.then_some(place).ok_or(StripError::BadEyes)
+                })
+                .err();
+            assert_eq!(
+                (refused, looks),
+                (Some(StripError::BadEyes), looks_before + 1)
+            );
         }
     }
 

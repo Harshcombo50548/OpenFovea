@@ -22,7 +22,7 @@ OpenFovea looks at eyes. It does not record faces.
 | Rule | Check |
 |---|---|
 | Full pictures cannot be copied, printed or read by other code | The `FullFrame` type in `crates/core` has no way to do it. The build stops if it gains one |
-| One picture gives at most one level strip across both eyes | `FullFrame::into_eye_strip` uses the picture up and wipes it, whether the strip is accepted or refused. The two eye positions set its angle, and the [limits](docs/DECISIONS.md#limits-of-the-eye-strip) for its size and centre. The strip is wiped after use as well |
+| One picture gives at most one level strip across both eyes, and shows at most two more while the eyes are followed | `FullFrame::into_eye_strip` and `FullFrame::into_eye_strip_after_two_looks` use the picture up and wipe it, whether a strip is accepted or refused. The two eye positions set the angle of a strip, and the [limits](docs/DECISIONS.md#limits-of-the-eye-strip) for its size and centre. Every strip is wiped after use as well |
 | No file writing, picture saving or starting other programs outside the approved files | `cargo test` scans the Rust, Java and Kotlin source and refuses C and C++, see `crates/privacy-check` |
 | No network code | Same scan, plus a ban on known network crates in `deny.toml` |
 
@@ -30,8 +30,8 @@ What these checks cannot do:
 
 - They catch mistakes, not someone determined to get around them. Review still matters.
 - The code that receives a picture from the camera holds it raw for a moment, before it becomes a `FullFrame`. That code is reviewed by hand.
-- **The strip trusts the eye finder.** The code gets two points and cannot tell whether they are two eyes of one person. With wrong points the strip lands somewhere else: upright over the nose and the mouth, for example, or across the whole face of someone further from the camera. The most it can ever show is a strip as long as the shorter side of the picture and a quarter as high.
-- **The limits hold for one picture at a time.** Nothing compares a picture with the one before. Code that moved the eye positions on purpose could collect a face from several pictures.
+- **The strip trusts the eye finder.** The code gets two points and cannot tell whether they are two eyes of one person. With wrong points the strip lands somewhere else: upright over the nose and the mouth, for example, or across the whole face of someone further from the camera. The most a strip can ever show is as long as the shorter side of the picture and a quarter as high, and one picture can show [three of them](docs/DECISIONS.md#what-one-frame-can-show).
+- **The limits hold for one strip at a time.** Nothing compares a strip with the one before. Code that moved the eye positions on purpose could collect a face from the three strips of one picture, or from several pictures.
 - The scan and the ban list know common names, not every possible one. Every new dependency is read by a person. Known gaps: a picture written to standard output, Windows' own calls such as `WriteFile` and `WSAStartup`, and Gradle scripts.
 - Nothing looks inside a DLL yet. None ships today. The first one comes with a check of what it loads.
 - The ban list covers Rust crates only. An Android library is not checked by any of this.

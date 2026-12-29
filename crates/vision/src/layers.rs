@@ -2,6 +2,7 @@ use std::array;
 
 use openfovea_core::Wiped;
 
+use crate::eye_pictures::{COLUMNS, ROWS};
 use crate::network::{Weights, WeightsError};
 
 mod in_tiles;
@@ -301,6 +302,51 @@ impl Block {
         }
         sum.remove_negatives();
         sum
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EyeLayers {
+    entry: Convolution,
+    blocks: Vec<Block>,
+    squeeze: Convolution,
+    last: Linear,
+}
+
+impl EyeLayers {
+    pub fn read(
+        from: &mut Weights,
+        entry_depth: usize,
+        steps_and_depths: &[(usize, usize)],
+        squeezed_depth: usize,
+        numbers: usize,
+    ) -> Result<Self, WeightsError> {
+        let entry = Convolution::read(from, 3, 1, 1, entry_depth)?;
+        let mut blocks = Vec::with_capacity(steps_and_depths.len());
+        let (mut depth_in, mut rows, mut columns) = (entry_depth, ROWS, COLUMNS);
+        for &(step, depth) in steps_and_depths {
+            blocks.push(Block::read(from, step, depth_in, depth)?);
+            (depth_in, rows, columns) = (depth, rows.div_ceil(step), columns.div_ceil(step));
+        }
+        Ok(Self {
+            entry,
+            blocks,
+            squeeze: Convolution::read(from, 1, 1, depth_in, squeezed_depth)?,
+            last: Linear::read_after_map(from, rows * columns, squeezed_depth, numbers)?,
+        })
+    }
+
+    pub fn run(&self, picture: &[f32]) -> Vec<f32> {
+        let mut map = self.entry.run(&Map::new(ROWS, COLUMNS, 1, picture));
+        map.remove_negatives();
+        for block in &self.blocks {
+            map = block.run(&map);
+        }
+        let mut squeezed = self.squeeze.run(&map);
+        squeezed.remove_negatives();
+        let mut numbers = self.last.run(&squeezed.values());
+        remove_negatives(&mut numbers);
+        numbers
     }
 }
 

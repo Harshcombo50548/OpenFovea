@@ -22,6 +22,18 @@ impl EyeCorners {
             right: middle(c, d),
         }
     }
+
+    pub(crate) fn strip_area(&self) -> StripArea {
+        let EyePair { left, right } = self.eyes();
+        let eye_distance = (right.x - left.x).hypot(right.y - left.y);
+        let step = eye_distance / PIXELS_PER_EYE_DISTANCE;
+        StripArea {
+            centre: middle(left, right),
+            width: (eye_distance + COLUMNS as f32 * step).ceil() as u32,
+            height: (ROWS as f32 * step).ceil() as u32,
+            gap: (eye_distance - COLUMNS as f32 * step - NEIGHBOURS_IN_GAP) as u32,
+        }
+    }
 }
 
 pub struct EyePictures {
@@ -33,21 +45,15 @@ openfovea_core::must_not_implement!(EyePictures: Clone, std::fmt::Debug, std::fm
 
 impl EyePictures {
     pub fn cut(frame: FullFrame, corners: EyeCorners) -> Result<Self, StripError> {
+        let strip = frame.into_eye_strip(corners.eyes(), corners.strip_area())?;
+        Self::from_strip(&strip, corners)
+    }
+
+    pub(crate) fn from_strip(strip: &EyeStrip, corners: EyeCorners) -> Result<Self, StripError> {
         let eyes = corners.eyes();
         let centre = middle(eyes.left, eyes.right);
         let across = [eyes.right.x - eyes.left.x, eyes.right.y - eyes.left.y];
         let eye_distance = across[0].hypot(across[1]);
-        let step = eye_distance / PIXELS_PER_EYE_DISTANCE;
-        let strip = frame.into_eye_strip(
-            eyes,
-            StripArea {
-                centre,
-                width: (eye_distance + COLUMNS as f32 * step).ceil() as u32,
-                height: (ROWS as f32 * step).ceil() as u32,
-                gap: (eye_distance - COLUMNS as f32 * step - NEIGHBOURS_IN_GAP) as u32,
-            },
-        )?;
-
         let level = across.map(|part| part / (eye_distance * eye_distance));
         let mut on_eye_line = [0.0; 8];
         for (pair, corner) in on_eye_line
@@ -61,7 +67,7 @@ impl EyePictures {
         if !across_eye_line.is_sorted_by(|before, after| before < after) {
             return Err(StripError::BadEyes);
         }
-        let shrunk = Shrunk::new(&strip, step);
+        let shrunk = Shrunk::new(strip, eye_distance / PIXELS_PER_EYE_DISTANCE);
         Ok(Self {
             eyes: [
                 even_light(shrunk.eye(-eye_distance / 2.0, 1.0)),
@@ -208,68 +214,7 @@ mod tests {
     use zeroize::ZeroizeOnDrop;
 
     use super::*;
-
-    const WIDTH: u32 = 700;
-    const HEIGHT: u32 = 600;
-
-    #[derive(Clone, Copy)]
-    struct Face {
-        middle: Point,
-        eye_distance_px: f32,
-        tilt_deg: f32,
-        light_from_left: f32,
-    }
-
-    const FACE: Face = Face {
-        middle: Point { x: 340.0, y: 290.0 },
-        eye_distance_px: 200.0,
-        tilt_deg: 0.0,
-        light_from_left: 0.0,
-    };
-
-    impl Face {
-        fn point(&self, across: f32, down: f32) -> Point {
-            let (sin, cos) = self.tilt_deg.to_radians().sin_cos();
-            Point {
-                x: self.middle.x + (across * cos - down * sin) * self.eye_distance_px,
-                y: self.middle.y + (across * sin + down * cos) * self.eye_distance_px,
-            }
-        }
-
-        fn corners(&self) -> EyeCorners {
-            let on_eye_line = [(-0.7, 0.02), (-0.3, -0.02), (0.3, -0.02), (0.7, 0.02)];
-            EyeCorners {
-                from_left_to_right: on_eye_line.map(|(across, down)| self.point(across, down)),
-            }
-        }
-
-        fn brightness(&self, x: f32, y: f32) -> f32 {
-            let (x, y) = (x - self.middle.x, y - self.middle.y);
-            let (sin, cos) = self.tilt_deg.to_radians().sin_cos();
-            let across = (x * cos + y * sin) / self.eye_distance_px;
-            let down = (y * cos - x * sin) / self.eye_distance_px;
-            let from_eye = across.abs() - 0.5;
-            let spot = |at: (f32, f32), size: f32| {
-                let squares = (from_eye - at.0).powi(2) + (down - at.1).powi(2);
-                (-squares / (2.0 * size * size)).exp()
-            };
-            let skin_and_eye =
-                150.0 - 110.0 * spot((0.05, 0.01), 0.06) + 60.0 * spot((-0.12, 0.0), 0.05);
-            skin_and_eye * (self.light_from_left * across).exp()
-        }
-
-        fn frame(&self) -> FullFrame {
-            let pixels = (0..HEIGHT)
-                .flat_map(|y| (0..WIDTH).map(move |x| (x as f32 + 0.5, y as f32 + 0.5)))
-                .map(|(x, y)| self.brightness(x, y) as u8)
-                .collect();
-            FullFrame::new(pixels, WIDTH, HEIGHT, Duration::ZERO).unwrap()
-        }
-
-        fn pictures(&self) -> EyePictures {
-            EyePictures::cut(self.frame(), self.corners()).unwrap()
-        }
-    }
+    use crate::made_up::{FACE, Face, HEIGHT, WIDTH};
 
     fn furthest_apart(a: &[f32], b: &[f32]) -> f32 {
         let apart = a.iter().zip(b).map(|(a, b)| (a - b).abs());
