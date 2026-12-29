@@ -59,10 +59,7 @@ impl EyePictures {
         if !across_eye_line.is_sorted_by(|before, after| before < after) {
             return Err(StripError::BadEyes);
         }
-        let shrunk = Shrunk {
-            strip: &strip,
-            step,
-        };
+        let shrunk = Shrunk::new(&strip, step);
         Ok(Self {
             eyes: [
                 even_light(shrunk.eye(-eye_distance / 2.0, 1.0)),
@@ -80,50 +77,67 @@ fn middle(a: Point, b: Point) -> Point {
     }
 }
 
-struct Shrunk<'a> {
-    strip: &'a EyeStrip,
+struct Shrunk {
+    lines: Wiped<f32>,
+    width: usize,
     step: f32,
 }
 
-impl Shrunk<'_> {
-    fn eye(&self, from_centre_px: f32, direction: f32) -> Wiped<f32> {
-        let area = self.strip.area();
-        let places = (self.step.ceil() as usize).max(1);
-        let apart = self.step / places as f32;
-        let along = |count: usize, length: u32, from_centre_px: f32, apart: f32| -> Vec<_> {
-            let middle = length as f32 / 2.0 + from_centre_px;
-            let from_middle = |place| place as f32 + 0.5 - (count * places) as f32 / 2.0;
-            (0..count * places)
-                .map(|place| neighbours(middle + from_middle(place) * apart, length as usize))
-                .collect()
-        };
-
-        let across = along(COLUMNS, area.width, from_centre_px, apart * direction);
-        let mut narrow = Wiped::new(Vec::with_capacity(area.height as usize * COLUMNS));
-        for line in self.strip.pixels().chunks_exact(area.width as usize) {
-            let between = |&(left, right, x): &(usize, usize, f32)| {
-                f32::from(line[left]) * (1.0 - x) + f32::from(line[right]) * x
-            };
-            let sums = across
-                .chunks_exact(places)
-                .map(|near| near.iter().map(between).sum::<f32>());
-            narrow.extend(sums);
-        }
-
-        let mut pixels = Wiped::new(vec![0.0; PIXELS]);
-        let share = 1.0 / (places * places * 255) as f32;
-        for (place, (above, below, y)) in
-            along(ROWS, area.height, 0.0, apart).into_iter().enumerate()
+impl Shrunk {
+    fn new(strip: &EyeStrip, step: f32) -> Self {
+        let area = strip.area();
+        let width = area.width as usize;
+        let samples = samples_per_pixel(step);
+        let share = 1.0 / (samples * samples * 255) as f32;
+        let mut lines = Wiped::new(vec![0.0; ROWS * width]);
+        let down = sample_places(ROWS, area.height, 0.0, step);
+        for (sums, near) in lines
+            .chunks_exact_mut(width)
+            .zip(down.chunks_exact(samples))
         {
-            let row = &mut pixels[place / places * COLUMNS..][..COLUMNS];
-            let above = &narrow[above * COLUMNS..][..COLUMNS];
-            let below = &narrow[below * COLUMNS..][..COLUMNS];
-            for ((pixel, above), below) in row.iter_mut().zip(above).zip(below) {
-                *pixel += (above * (1.0 - y) + below * y) * share;
+            for &(above, below, y) in near {
+                let above = &strip.pixels()[above * width..][..width];
+                let below = &strip.pixels()[below * width..][..width];
+                for ((sum, above), below) in sums.iter_mut().zip(above).zip(below) {
+                    *sum += (f32::from(*above) * (1.0 - y) + f32::from(*below) * y) * share;
+                }
             }
+        }
+        Self { lines, width, step }
+    }
+
+    fn eye(&self, from_centre_px: f32, direction: f32) -> Wiped<f32> {
+        let step = self.step * direction;
+        let across = sample_places(COLUMNS, self.width as u32, from_centre_px, step);
+        let samples = samples_per_pixel(self.step);
+        let mut pixels = Wiped::new(Vec::with_capacity(PIXELS));
+        for line in self.lines.chunks_exact(self.width) {
+            let between =
+                |&(left, right, x): &(usize, usize, f32)| line[left] * (1.0 - x) + line[right] * x;
+            let sums = across.chunks_exact(samples);
+            pixels.extend(sums.map(|near| near.iter().map(between).sum::<f32>()));
         }
         pixels
     }
+}
+
+fn samples_per_pixel(step: f32) -> usize {
+    (step.abs().ceil() as usize).max(1)
+}
+
+fn sample_places(
+    count: usize,
+    length: u32,
+    from_centre_px: f32,
+    step: f32,
+) -> Vec<(usize, usize, f32)> {
+    let samples = samples_per_pixel(step);
+    let apart = step / samples as f32;
+    let middle = length as f32 / 2.0 + from_centre_px;
+    let from_middle = |place| place as f32 + 0.5 - (count * samples) as f32 / 2.0;
+    (0..count * samples)
+        .map(|place| neighbours(middle + from_middle(place) * apart, length as usize))
+        .collect()
 }
 
 fn neighbours(position: f32, count: usize) -> (usize, usize, f32) {
@@ -155,30 +169,34 @@ fn even_light(mut picture: Wiped<f32>) -> Wiped<f32> {
 }
 
 fn blurred(picture: &[f32], reach: usize) -> Wiped<f32> {
-    let across = means(picture, reach, COLUMNS, |row, column| {
-        row * COLUMNS + column
-    });
-    means(&across, reach, ROWS, |column, row| row * COLUMNS + column)
+    let down = means_down_turned::<COLUMNS, ROWS>(picture, reach);
+    means_down_turned::<ROWS, COLUMNS>(&down, reach)
 }
 
-fn means(
+fn means_down_turned<const WIDTH: usize, const HEIGHT: usize>(
     picture: &[f32],
     reach: usize,
-    length: usize,
-    index: impl Fn(usize, usize) -> usize,
 ) -> Wiped<f32> {
-    let mut result = Wiped::new(vec![0.0; PIXELS]);
-    for line in 0..PIXELS / length {
-        let at = |place: usize| {
-            f64::from(picture[index(line, place.saturating_sub(reach).min(length - 1))])
-        };
-        let mut sum: f64 = (0..=2 * reach).map(at).sum();
-        for place in 0..length {
-            result[index(line, place)] = (sum / (2 * reach + 1) as f64) as f32;
-            sum += at(place + 2 * reach + 1) - at(place);
+    let lines = picture.as_chunks::<WIDTH>().0;
+    let line = |place: usize| &lines[place.saturating_sub(reach).min(HEIGHT - 1)];
+    let mut sums = [0.0; WIDTH];
+    for place in 0..=2 * reach {
+        for (sum, value) in sums.iter_mut().zip(line(place)) {
+            *sum += f64::from(*value);
         }
     }
-    result
+    let mut turned = Wiped::new(vec![0.0; WIDTH * HEIGHT]);
+    for place in 0..HEIGHT {
+        let means = sums.map(|sum| (sum / (2 * reach + 1) as f64) as f32);
+        for (line, mean) in turned.as_chunks_mut::<HEIGHT>().0.iter_mut().zip(means) {
+            line[place] = mean;
+        }
+        let (next, last) = (line(place + 2 * reach + 1), line(place));
+        for ((sum, next), last) in sums.iter_mut().zip(next).zip(last) {
+            *sum += f64::from(*next) - f64::from(*last);
+        }
+    }
+    turned
 }
 
 #[cfg(test)]
