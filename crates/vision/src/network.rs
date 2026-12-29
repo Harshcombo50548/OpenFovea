@@ -11,7 +11,7 @@ use crate::layers::{Block, Convolution, Linear, Map, remove_negatives};
 
 const DEPTH: usize = 24;
 const SQUEEZED_DEPTH: usize = 32;
-const VALUES_AFTER_BLOCKS: usize = ROWS / 8 * COLUMNS / 8 * SQUEEZED_DEPTH;
+const PLACES_AFTER_BLOCKS: usize = ROWS / 8 * COLUMNS / 8;
 const NUMBERS_PER_EYE: usize = 96;
 const CORNER_SCALE: f32 = 2.0;
 const OUTPUT_SCALE: f32 = 0.125;
@@ -93,8 +93,12 @@ impl EyeNetwork {
                 Block::read(&mut from, 1, 4 * DEPTH, 4 * DEPTH)?,
             ],
             squeeze: Convolution::read(&mut from, 1, 1, 4 * DEPTH, SQUEEZED_DEPTH)?,
-            last: Linear::read(&mut from, VALUES_AFTER_BLOCKS, NUMBERS_PER_EYE)?
-                .with_the_depths_of_a_place_together(SQUEEZED_DEPTH),
+            last: Linear::read_after_map(
+                &mut from,
+                PLACES_AFTER_BLOCKS,
+                SQUEEZED_DEPTH,
+                NUMBERS_PER_EYE,
+            )?,
         });
         let both = [
             Linear::read(&mut from, 2 * NUMBERS_PER_EYE + 8, 128)?,
@@ -109,10 +113,10 @@ impl EyeNetwork {
     }
 
     pub fn numbers(&self, pictures: &EyePictures) -> [f32; Self::NUMBERS] {
-        let [first, second] = pictures.eyes.each_ref().map(|eye| Wiped::new(eye.to_vec()));
+        let [first, second] = &pictures.eyes;
         let (answer, answered) = channel();
         let sent = self.helper.send(SecondEye {
-            picture: second,
+            picture: Wiped::new(second.to_vec()),
             answer,
         });
         let mut values = self.eye.run(first);
@@ -140,26 +144,22 @@ fn start_helper(eye: Arc<EyeLayers>) -> Sender<SecondEye> {
     let (helper, asked) = channel();
     thread::spawn(move || {
         for SecondEye { picture, answer } in asked {
-            let _asker_may_be_gone = answer.send(catch_unwind(|| eye.run(picture)));
+            let _asker_may_be_gone = answer.send(catch_unwind(|| eye.run(&picture)));
         }
     });
     helper
 }
 
 impl EyeLayers {
-    fn run(&self, picture: Wiped<f32>) -> Vec<f32> {
-        let mut map = self.entry.run(&Map {
-            rows: ROWS,
-            columns: COLUMNS,
-            values: picture,
-        });
-        remove_negatives(&mut map.values);
+    fn run(&self, picture: &[f32]) -> Vec<f32> {
+        let mut map = self.entry.run(&Map::new(ROWS, COLUMNS, 1, picture));
+        map.remove_negatives();
         for block in &self.blocks {
             map = block.run(&map);
         }
         let mut squeezed = self.squeeze.run(&map);
-        remove_negatives(&mut squeezed.values);
-        let mut numbers = self.last.run(&squeezed.values);
+        squeezed.remove_negatives();
+        let mut numbers = self.last.run(&squeezed.values());
         remove_negatives(&mut numbers);
         numbers
     }
