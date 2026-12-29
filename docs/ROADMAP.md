@@ -115,7 +115,7 @@ The borrowed model again, median error in degrees. The first day is where the st
 | 26.12.28, sitting to the side | 5.45 | 4.64 | 4.69 |
 | 26.12.28, phone nudged | 3.10 | 2.38 | 2.27 |
 
-The rows of 26.12.28 are means of two takes. In one of its two takes with the head still, the model alone was better (1.15 against 1.49).
+The rows of 26.12.28 are means of two takes. In one of its two takes with the head still, the model alone was better (1.15 against 1.49). To the side and with the phone nudged the last column differs from the [first test](#first-test-on-new-recordings) of the same takes, 4.69 against a mean of 4.52 and 2.27 against 2.23, because that test was scored before the level direction for eyes off the middle was made exact.
 
 Carrying the tilt of the head along was tested with the project's own network on 26.12.27: from 2.02 to 1.82 with the head moving and from 2.47 to 2.17 sitting to the side. That network had seen the same places on the screen in other sittings, so these errors may be too good, and it was another training run than the ones below. The borrowed network does better with the eyes turned back upright: 1.53 against 1.74 on dots left out of the calibration, 13 dots in each of five recordings of 26.12.27 with the head still.
 
