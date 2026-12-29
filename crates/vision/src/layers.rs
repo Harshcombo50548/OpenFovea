@@ -1,4 +1,4 @@
-use zeroize::Zeroizing;
+use openfovea_core::Wiped;
 
 use crate::network::{Weights, WeightsError};
 
@@ -7,7 +7,7 @@ const SUMS_AT_ONCE: usize = 24;
 pub struct Map {
     pub rows: usize,
     pub columns: usize,
-    pub values: Zeroizing<Vec<f32>>,
+    pub values: Wiped<f32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -43,7 +43,7 @@ impl Convolution {
             input.rows.div_ceil(self.step),
             input.columns.div_ceil(self.step),
         );
-        let mut values = Zeroizing::new(self.bias.repeat(rows * columns));
+        let mut values = Wiped::new(self.bias.repeat(rows * columns));
         let near = |place: usize, offset: usize, count: usize| {
             let near = (place * self.step + offset).checked_sub(self.size / 2);
             near.filter(|near| *near < count)
@@ -181,7 +181,7 @@ mod tests {
         Map {
             rows: side,
             columns: side,
-            values: Zeroizing::new(values.to_vec()),
+            values: Wiped::new(values.to_vec()),
         }
     }
 
