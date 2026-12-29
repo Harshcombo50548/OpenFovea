@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use zeroize::Zeroizing;
 
+use crate::wiped::Wiped;
+
 const MAX_STRIP_WIDTH_PER_EYE_DISTANCE: f32 = 2.0;
 const MAX_STRIP_HEIGHT_PER_EYE_DISTANCE: f32 = 0.5;
 const MAX_SIDEWAYS_OFFSET_PER_EYE_DISTANCE: f32 = 0.15;
@@ -132,7 +134,7 @@ fn catmull_rom_weights(t: [f32; PIXELS_AT_ONCE]) -> [[f32; PIXELS_AT_ONCE]; 4] {
 }
 
 pub struct FullFrame {
-    pixels: Zeroizing<Vec<u8>>,
+    pixels: Wiped<u8>,
     width: u32,
     height: u32,
     captured_at: Duration,
@@ -164,7 +166,7 @@ impl FullFrame {
         captured_at: Duration,
     ) -> Result<Self, FrameError> {
         // WHY: wrapped before the checks, so a refused frame is wiped too.
-        let pixels = Zeroizing::new(pixels);
+        let pixels = Wiped::new(pixels);
         if width == 0 || height == 0 {
             return Err(FrameError::Empty);
         }
@@ -214,7 +216,7 @@ impl FullFrame {
         }
 
         let width = area.width as usize;
-        let mut pixels = Zeroizing::new(vec![0; width * area.height as usize]);
+        let mut pixels = Wiped::new(vec![0; width * area.height as usize]);
         let mut near = Zeroizing::new([[0; PIXELS_AT_ONCE]; 4]);
         for (row, pixels) in (0..area.height).zip(pixels.chunks_exact_mut(width)) {
             let blocks = pixels.chunks_mut(PIXELS_AT_ONCE);
@@ -304,7 +306,7 @@ impl FullFrame {
 }
 
 pub struct EyeStrip {
-    pixels: Zeroizing<Vec<u8>>,
+    pixels: Wiped<u8>,
     area: StripArea,
     captured_at: Duration,
 }

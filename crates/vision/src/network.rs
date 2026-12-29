@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{RecvError, Sender, channel};
 use std::thread;
 
-use zeroize::Zeroizing;
+use openfovea_core::Wiped;
 
 use crate::eye_pictures::{COLUMNS, EyePictures, ROWS};
 use crate::layers::{Block, Convolution, Linear, Map, remove_negatives};
@@ -68,7 +68,7 @@ struct EyeLayers {
 }
 
 struct SecondEye {
-    picture: Zeroizing<Vec<f32>>,
+    picture: Wiped<f32>,
     answer: Sender<thread::Result<Vec<f32>>>,
 }
 
@@ -109,10 +109,7 @@ impl EyeNetwork {
     }
 
     pub fn numbers(&self, pictures: &EyePictures) -> [f32; Self::NUMBERS] {
-        let [first, second] = pictures
-            .eyes
-            .each_ref()
-            .map(|eye| Zeroizing::new(eye.clone()));
+        let [first, second] = pictures.eyes.each_ref().map(|eye| Wiped::new(eye.to_vec()));
         let (answer, answered) = channel();
         let sent = self.helper.send(SecondEye {
             picture: second,
@@ -150,7 +147,7 @@ fn start_helper(eye: Arc<EyeLayers>) -> Sender<SecondEye> {
 }
 
 impl EyeLayers {
-    fn run(&self, picture: Zeroizing<Vec<f32>>) -> Vec<f32> {
+    fn run(&self, picture: Wiped<f32>) -> Vec<f32> {
         let mut map = self.entry.run(&Map {
             rows: ROWS,
             columns: COLUMNS,
@@ -196,7 +193,7 @@ mod tests {
             values.map(|value| value as f32 / 8.0 - 1.0).collect()
         };
         EyePictures {
-            eyes: Zeroizing::new([picture(0), picture(1)]),
+            eyes: [picture(0), picture(1)].map(Wiped::new),
             corners: [-0.5, -0.375, -0.25, -0.125, 0.0, 0.125, 0.25, 0.375],
         }
     }

@@ -1,5 +1,4 @@
-use openfovea_core::{EyePair, EyeStrip, FullFrame, Point, StripArea, StripError};
-use zeroize::Zeroizing;
+use openfovea_core::{EyePair, EyeStrip, FullFrame, Point, StripArea, StripError, Wiped};
 
 pub const ROWS: usize = 40;
 pub const COLUMNS: usize = 64;
@@ -25,7 +24,7 @@ impl EyeCorners {
 }
 
 pub struct EyePictures {
-    pub(crate) eyes: Zeroizing<[Vec<f32>; 2]>,
+    pub(crate) eyes: [Wiped<f32>; 2],
     pub(crate) corners: [f32; 8],
 }
 
@@ -65,10 +64,10 @@ impl EyePictures {
             step,
         };
         Ok(Self {
-            eyes: Zeroizing::new([
+            eyes: [
                 even_light(shrunk.eye(-eye_distance / 2.0, 1.0)),
                 even_light(shrunk.eye(eye_distance / 2.0, -1.0)),
-            ]),
+            ],
             corners: on_eye_line,
         })
     }
@@ -87,7 +86,7 @@ struct Shrunk<'a> {
 }
 
 impl Shrunk<'_> {
-    fn eye(&self, from_centre_px: f32, direction: f32) -> Vec<f32> {
+    fn eye(&self, from_centre_px: f32, direction: f32) -> Wiped<f32> {
         let area = self.strip.area();
         let places = (self.step.ceil() as usize).max(1);
         let apart = self.step / places as f32;
@@ -100,7 +99,7 @@ impl Shrunk<'_> {
         };
 
         let across = along(COLUMNS, area.width, from_centre_px, apart * direction);
-        let mut narrow = Zeroizing::new(Vec::with_capacity(area.height as usize * COLUMNS));
+        let mut narrow = Wiped::new(Vec::with_capacity(area.height as usize * COLUMNS));
         for line in self.strip.pixels().chunks_exact(area.width as usize) {
             let between = |&(left, right, x): &(usize, usize, f32)| {
                 f32::from(line[left]) * (1.0 - x) + f32::from(line[right]) * x
@@ -111,7 +110,7 @@ impl Shrunk<'_> {
             narrow.extend(sums);
         }
 
-        let mut pixels = vec![0.0; PIXELS];
+        let mut pixels = Wiped::new(vec![0.0; PIXELS]);
         let share = 1.0 / (places * places * 255) as f32;
         for (place, (above, below, y)) in
             along(ROWS, area.height, 0.0, apart).into_iter().enumerate()
@@ -134,13 +133,13 @@ fn neighbours(position: f32, count: usize) -> (usize, usize, f32) {
     (before, (before + 1).min(last), from_first - before as f32)
 }
 
-fn even_light(mut picture: Vec<f32>) -> Vec<f32> {
-    for pixel in &mut picture {
+fn even_light(mut picture: Wiped<f32>) -> Wiped<f32> {
+    for pixel in picture.iter_mut() {
         *pixel = (*pixel + DARKEST).ln();
     }
     let slow = REACH_OF_SLOW_LIGHT_PX
         .iter()
-        .fold(Zeroizing::new(picture.clone()), |light, &reach| {
+        .fold(Wiped::new(picture.to_vec()), |light, &reach| {
             blurred(&light, reach)
         });
     for (pixel, light) in picture.iter_mut().zip(slow.iter()) {
@@ -149,13 +148,13 @@ fn even_light(mut picture: Vec<f32>) -> Vec<f32> {
     let mean = picture.iter().sum::<f32>() / PIXELS as f32;
     let squares: f32 = picture.iter().map(|pixel| (pixel - mean).powi(2)).sum();
     let contrast = (squares / (PIXELS - 1) as f32).sqrt() + WEAKEST_CONTRAST;
-    for pixel in &mut picture {
+    for pixel in picture.iter_mut() {
         *pixel /= contrast;
     }
     picture
 }
 
-fn blurred(picture: &[f32], reach: usize) -> Zeroizing<Vec<f32>> {
+fn blurred(picture: &[f32], reach: usize) -> Wiped<f32> {
     let across = means(picture, reach, COLUMNS, |row, column| {
         row * COLUMNS + column
     });
@@ -167,8 +166,8 @@ fn means(
     reach: usize,
     length: usize,
     index: impl Fn(usize, usize) -> usize,
-) -> Zeroizing<Vec<f32>> {
-    let mut result = Zeroizing::new(vec![0.0; PIXELS]);
+) -> Wiped<f32> {
+    let mut result = Wiped::new(vec![0.0; PIXELS]);
     for line in 0..PIXELS / length {
         let at = |place: usize| {
             f64::from(picture[index(line, place.saturating_sub(reach).min(length - 1))])
@@ -294,7 +293,7 @@ mod tests {
             (28, 27, -0.74),
             (20, 8, 0.23),
         ];
-        let [eye, _] = &*FACE.pictures().eyes;
+        let [eye, _] = &FACE.pictures().eyes;
         for (row, column, expected) in from_training {
             let got = eye[row * COLUMNS + column];
             assert!((got - expected).abs() < 0.06, "{got}, not {expected}");
